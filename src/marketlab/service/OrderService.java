@@ -14,7 +14,8 @@ public final class OrderService {
     private static final String SUMMARY = """
             SELECT o.order_id, o.placed_at, o.status,
                    (SELECT SUM(quantity) FROM order_lines l WHERE l.order_id = o.order_id),
-                   o.total_cents, p.amount_cents
+                   o.total_cents, p.amount_cents,
+                   EXISTS (SELECT 1 FROM fulfillments f WHERE f.order_id = o.order_id)
             FROM orders o JOIN payments p USING (order_id)""";
 
     private final Db db;
@@ -30,7 +31,7 @@ public final class OrderService {
 
     private static Order.Summary summary(ResultSet r) throws SQLException {
         return new Order.Summary(r.getInt(1), r.getObject(2, LocalDateTime.class), r.getString(3), r.getInt(4),
-                r.getLong(5), r.getLong(6));
+                r.getLong(5), r.getLong(6), r.getBoolean(7));
     }
 
     public Order order(int customerId, int orderId) throws SQLException {
@@ -42,7 +43,7 @@ public final class OrderService {
             }
             return Rows.first(c, r -> new Order(summary, r.getString(1), r.getString(2), r.getString(3), r.getString(4),
                     r.getLong(5), r.getLong(6), r.getString(7), lines(c, orderId), history(c, orderId), invoice(c, orderId),
-                    shipments(c, orderId)), """
+                    Shipments.list(c, "f.order_id = ?", orderId)), """
                     SELECT b.label || ': ' || b.street || ', ' || b.postal_code || ' ' || bc.name,
                            COALESCE(s.label || ': ' || s.street || ', ' || s.postal_code || ' ' || sc.name,
                                     'Pickup at ' || k.name || ', ' || kc.name || ' (' || k.opening_hours || ')'),
@@ -68,12 +69,8 @@ public final class OrderService {
                 WHERE ol.order_id = ? ORDER BY ol.line_no""", orderId);
     }
 
-    private static Order.Event event(ResultSet r) throws SQLException {
-        return new Order.Event(r.getObject(1, LocalDateTime.class), r.getString(2), r.getString(3));
-    }
-
     private static List<Order.Event> history(Connection c, int orderId) throws SQLException {
-        return Rows.list(c, OrderService::event,
+        return Rows.list(c, Shipments::event,
                 "SELECT event_at, status, '' FROM order_status_events WHERE order_id = ? ORDER BY event_at, event_id", orderId);
     }
 
@@ -88,24 +85,6 @@ public final class OrderService {
                         LEFT JOIN tax_rates t USING (tax_rate_id)
                         WHERE i.invoice_id = ? ORDER BY i.line_no""", r.getInt(1))),
                 "SELECT invoice_id, issued_at FROM invoices WHERE order_id = ?", orderId);
-    }
-
-    private static List<Order.Shipment> shipments(Connection c, int orderId) throws SQLException {
-        return Rows.list(c, r -> new Order.Shipment(r.getString(2), r.getString(3), r.getString(4), r.getString(5),
-                Rows.list(c, OrderService::event, """
-                        SELECT event_at, status, location FROM tracking_events WHERE shipment_id = ?
-                        UNION ALL
-                        SELECT attempted_at, 'delivery failed', COALESCE(notes, '') FROM delivery_attempts
-                        WHERE shipment_id = ? AND outcome = 'failed'
-                        ORDER BY 1""", r.getInt(1), r.getInt(1))), """
-                SELECT s.shipment_id, s.tracking_code, c.name || ' ' || cs.name, s.status,
-                       (SELECT string_agg(fl.quantity || ' x ' || p.name || ' (' || v.variant_name || ')', ', ' ORDER BY fl.line_no)
-                        FROM fulfillment_lines fl JOIN order_lines ol USING (order_id, line_no) JOIN listings l USING (listing_id)
-                        JOIN variants v USING (variant_id) JOIN products p USING (product_id)
-                        WHERE fl.fulfillment_id = f.fulfillment_id)
-                FROM shipments s JOIN packages k USING (package_id) JOIN fulfillments f USING (fulfillment_id)
-                JOIN carrier_services cs USING (carrier_id, service_code) JOIN carriers c USING (carrier_id)
-                WHERE f.order_id = ? ORDER BY s.shipment_id""", orderId);
     }
 
     /**

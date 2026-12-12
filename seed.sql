@@ -54,9 +54,9 @@ INSERT INTO addresses(address_id, account_id, city_id, label, street, postal_cod
   (4,6,3,'Home','Liman Caddesi 21, Konak','35250');
 INSERT INTO payment_methods(payment_method_id, customer_id, method_type, masked_number, expires_on) VALUES
   (1,1,'card','**** **** **** 4242','2029-12-31'),
-  (2,5,'wallet','wallet ****17',NULL),
+  (2,5,'wallet','**** 0017',NULL),
   (3,6,'bank_transfer','TR** **** 0093',NULL),
-  (4,1,'wallet','wallet ****42',NULL);
+  (4,1,'wallet','**** 0042',NULL);
 INSERT INTO customer_notifications(notification_id, customer_id, message, created_at, read_at) VALUES
   (1,1,'Your return for order 1 was approved.', CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP - INTERVAL '29 days'),
   (2,1,'Order 4 is on its way.', CURRENT_TIMESTAMP - INTERVAL '2 days', NULL),

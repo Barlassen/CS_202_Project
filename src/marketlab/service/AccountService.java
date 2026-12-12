@@ -144,9 +144,12 @@ public final class AccountService {
                            COALESCE((SELECT string_agg(o.name, ', ' ORDER BY o.name) FROM seller_staff ss
                              JOIN seller_organizations o USING (seller_id)
                              WHERE ss.staff_account_id = s.account_id), 'None') AS "Sellers",
-                           (SELECT COUNT(DISTINCT o.order_id) FROM orders o JOIN order_lines ol USING (order_id)
-                             JOIN listings l USING (listing_id) JOIN seller_staff ss USING (seller_id)
-                             WHERE o.status = 'placed' AND ss.staff_account_id = s.account_id) AS "Orders to ship",
+                           (SELECT COUNT(DISTINCT o.order_id) FROM orders o JOIN stock_reservations r USING (order_id)
+                             JOIN seller_staff ss USING (seller_id)
+                             WHERE o.status = 'placed' AND ss.staff_account_id = s.account_id AND r.quantity > (
+                               SELECT COALESCE(SUM(fl.quantity), 0) FROM fulfillment_lines fl JOIN fulfillments f USING (fulfillment_id, order_id)
+                               WHERE f.order_id = r.order_id AND fl.line_no = r.line_no AND f.seller_id = r.seller_id
+                                 AND f.warehouse_id = r.warehouse_id)) AS "Orders to ship",
                            (SELECT COUNT(DISTINCT r.return_id) FROM return_requests r JOIN return_lines rl USING (return_id, order_id)
                              JOIN order_lines ol USING (order_id, line_no) JOIN listings l USING (listing_id)
                              JOIN seller_staff ss USING (seller_id)

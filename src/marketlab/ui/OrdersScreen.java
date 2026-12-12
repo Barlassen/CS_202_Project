@@ -200,7 +200,7 @@ final class OrdersScreen extends Screen {
                 + (e.detail().isEmpty() ? "" : " · " + e.detail())).collect(Collectors.joining("\n"));
     }
 
-    private static String shipment(Order.Shipment s) {
+    static String shipment(Order.Shipment s) {
         return s.trackingCode() + " · " + s.carrier() + " · " + Ui.capitalize(s.status()) + "\n" + s.contents() + "\n"
                 + history(s.events(), "    ");
     }

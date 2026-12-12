@@ -9,11 +9,12 @@ public record Order(Summary summary, String billingAddress, String delivery, Str
                     long giftCardCents, long refundedCents, String coupons, List<Line> lines, List<Event> history,
                     Invoice invoice, List<Shipment> shipments) {
 
-    public record Summary(int id, LocalDateTime placedAt, String status, int items, long totalCents, long paidCents) {
+    public record Summary(int id, LocalDateTime placedAt, String status, int items, long totalCents, long paidCents,
+                          boolean packed) {
 
-        /** Nothing has left the warehouse yet, so the customer can still cancel. */
+        /** An order stays placed until its last package has left, but the first package ends the time to cancel. */
         public boolean canBeCancelled() {
-            return status.equals("placed");
+            return status.equals("placed") && !packed;
         }
     }
 
