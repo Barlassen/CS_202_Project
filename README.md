@@ -9,9 +9,10 @@ MarketLab is a local, database-backed web demo for a multi-vendor marketplace. I
 ## PostgreSQL submission
 
 - [Submission SQL](marketlab_postgres.sql) creates all 79 tables and their constraints.
+- [Sample data](seed.sql) puts consistent rows in every table. Run it once, right after the submission SQL: `psql -X -v ON_ERROR_STOP=1 -d marketlab -f seed.sql`.
 - [SQL walkthrough in Turkish](docs/POSTGRESQL_ANLATIM.md) covers setup, ER mapping, order allocation and transaction behavior.
 - [Review and test results in Turkish](docs/POSTGRESQL_INCELEME.md) records the fixes, concurrency tests, the assistant's feedback of 11 December, three open business rules and diagram versions.
-- [PostgreSQL verification](tests/verify_postgres.py) runs the checks in an isolated schema.
+- [PostgreSQL verification](tests/verify_postgres.py) and [sample data verification](tests/verify_seed.py) run their checks in an isolated schema.
 
 **ER design (Part 1 deliverable):** [`docs/REPORT.md`](docs/REPORT.md) starts with the guideline checklist and the four required concepts, followed by Part 1 (every entity) and Part 2 (every relationship). The diagrams in [`docs/er/`](docs/er/) use the notation of the course slides.
 
