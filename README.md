@@ -6,6 +6,17 @@ MarketLab is a local, database-backed web demo for a multi-vendor marketplace. I
 
 **Course-fit status:** This is a working draft. Read [`docs/DERS_UYUMU_VE_ADIM_ADIM_ANLATIM.md`](docs/DERS_UYUMU_VE_ADIM_ADIM_ANLATIM.md) before treating it as a submission. The team confirmed that the project-specific AI allowance applies to two-person projects; all generated work must still be checked and understood. The November SQL implementation assignment requires runnable PostgreSQL DDL. Sample data is optional for this delivery.
 
+## Java Swing application
+
+Work in progress: sign-in, database setup and the role-based menu work; the other screens follow.
+
+1. Install a JDK (17 or newer) and PostgreSQL (tested with version 18), and make sure the PostgreSQL server is running.
+2. Start `run.bat` on Windows or `sh run.sh` on macOS and Linux. It compiles `src/` and opens the application.
+3. Enter the PostgreSQL password and choose **Set up database**. This creates the `marketlab` database from `marketlab_postgres.sql` and `seed.sql`.
+4. Choose a sample account, or create a new customer, staff or courier account.
+
+The connection defaults are in `db.properties`; the password is never saved. The PostgreSQL JDBC driver is in `lib/`. The code has three layers: `ui` (Swing, no SQL), `service` (SQL and business rules) and `db` (connections, transactions, error messages). [AccountChecks](tests/java/marketlab/AccountChecks.java) tests setup, sign-up and transactions in a temporary database.
+
 ## PostgreSQL submission
 
 - [Submission SQL](marketlab_postgres.sql) creates all 79 tables and their constraints.
