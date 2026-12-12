@@ -22,6 +22,8 @@ import marketlab.service.CartService;
 import marketlab.service.Checkout;
 import marketlab.service.CheckoutService;
 import marketlab.service.NewAccount;
+import marketlab.service.Order;
+import marketlab.service.OrderService;
 import marketlab.service.Role;
 
 /** Placing orders. Starts with fresh sample data. */
@@ -36,6 +38,9 @@ final class OrderChecks {
         success(db);
         failures(db);
         simultaneous(db);
+        history(db);
+        cancellation(db);
+        cancelWhileShipping(db);
         consistent(db);
     }
 
@@ -178,6 +183,113 @@ final class OrderChecks {
         check(placed == backpacks && stock(db, 2, 9, 1) == 0, "32 simultaneous orders for " + backpacks + " backpacks: " + placed + " placed");
         check(text(db, "SELECT COALESCE(MAX(n), 0) FROM (SELECT COUNT(*) AS n FROM orders WHERE customer_id >= "
                 + ids.get(0) + " GROUP BY customer_id) x").equals("1"), "pressing the button twice places one order");
+    }
+
+    private static void history(Db db) throws Exception {
+        OrderService orders = new OrderService(db);
+        check(orders.all(DENIZ).get(0).id() == 9 && orders.all(DENIZ).stream().allMatch(o -> o.id() != 2), "customers see only their own orders, newest first");
+        message(() -> orders.order(DENIZ, 2), "This order isn't in your account.");
+        for (int customer : new int[] {DENIZ, SELIN, CAN}) {
+            for (Order.Summary s : orders.all(customer)) {
+                Order o = orders.order(customer, s.id());
+                check(o.lines().stream().mapToLong(Order.Line::totalCents).sum() == s.totalCents()
+                                && o.lines().stream().mapToInt(Order.Line::quantity).sum() == s.items()
+                                && o.invoice().lines().stream().mapToLong(Order.InvoiceLine::amountCents).sum() == s.totalCents()
+                                && o.history().get(o.history().size() - 1).status().equals(s.status()) && !o.delivery().isEmpty(),
+                        "order " + s.id() + " (" + s.status() + "): lines, invoice and history match, " + o.shipments().size() + " shipments");
+            }
+        }
+        Order four = orders.order(DENIZ, 4);
+        check(four.shipments().size() == 2 && four.coupons().equals("LASTONE") && four.discountCents() == 449500 - 384323,
+                "a split order with a coupon");
+        check(four.shipments().get(0).contents().equals("3 x USB-C Hub (Silver)"), "contents of a package");
+        Order three = orders.order(CAN, 3);
+        check(three.giftCardCents() == 50000 && three.discountCents() == 0, "a gift card isn't shown as a discount");
+        check(orders.order(DENIZ, 1).refundedCents() == 123405, "a refund is shown");
+        check(orders.order(CAN, 8).shipments().get(0).events().get(1).status().equals("delivery failed"), "a failed delivery is shown");
+        check(orders.order(SELIN, 5).delivery().startsWith("Pickup at Kızılay Store, Ankara"), "a pickup point is shown");
+        check(three.invoice().lines().get(0).taxCents() == Math.round(179900 * 20 / 120.0), "tax included in the price");
+    }
+
+    private static void cancellation(Db db) throws Exception {
+        OrderService orders = new OrderService(db);
+        message(() -> orders.cancel(DENIZ, 5), "This order isn't in your account.");
+        message(() -> orders.cancel(DENIZ, 4), "already started shipping");
+        message(() -> orders.cancel(DENIZ, 1), "already started shipping");
+        message(() -> orders.cancel(CAN, 6), "already cancelled");
+
+        // Place an order over two warehouses and several batches, pay partly with a coupon and a gift card, and cancel it.
+        CartService cart = new CartService(db);
+        CheckoutService checkout = new CheckoutService(db);
+        String stock = stockOnly(db);
+        cart.add(CAN, 3, 7);
+        cart.add(CAN, 2, 12);
+        Checkout form = checkout.prepare(CAN);
+        int id = checkout.place(CAN, new Checkout.Request(4, 4, null, 3, form.price().payCents())).orderId();
+        check(!stockOnly(db).equals(stock) && count(db, "stock_reservations WHERE order_id = " + id) >= 3, "the order holds stock in several places");
+        change(db, "INSERT INTO gift_card_uses VALUES (2, " + id + ", 20000)");
+        change(db, "UPDATE gift_cards SET balance_cents = 5000 WHERE gift_card_id = 2");
+        change(db, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (2, " + id + ")");
+        int coupons = count(db, "coupon_redemptions");
+        orders.cancel(CAN, id);
+        check(stockOnly(db).equals(stock), "after cancelling, positions and batches are exactly as before");
+        check(count(db, "stock_reservations WHERE order_id = " + id) == 0, "a cancelled order holds no stock");
+        check(text(db, "SELECT p.status || ' ' || t.status FROM payments p JOIN payment_transactions t USING (payment_id) WHERE p.order_id = " + id)
+                .equals("voided voided"), "the payment is voided");
+        check(text(db, "SELECT balance_cents FROM gift_cards WHERE gift_card_id = 2").equals("25000")
+                && count(db, "gift_card_uses WHERE order_id = " + id) == 0, "the gift card amount is returned");
+        check(count(db, "coupon_redemptions") == coupons - 1, "the coupon can be used again");
+        Order cancelled = orders.order(CAN, id);
+        check(cancelled.summary().status().equals("cancelled") && cancelled.history().size() == 2, "the cancellation is in the history");
+        message(() -> orders.cancel(CAN, id), "already cancelled");
+
+        orders.cancel(DENIZ, 7);
+        check(count(db, "orders WHERE order_id = 7 AND status = 'cancelled'") == 1, "an order from the sample data can be cancelled");
+
+        String before = snapshot(db);
+        change(db, "UPDATE stock_movements SET quantity_delta = -1 WHERE reason = 'order 5 line 1'");
+        message(() -> orders.cancel(SELIN, 5), "stock records of this order don't match");
+        change(db, "UPDATE stock_movements SET quantity_delta = -2 WHERE reason = 'order 5 line 1'");
+        check(snapshot(db).equals(before), "a failed cancellation changes nothing");
+    }
+
+    /** Two clicks on "Cancel order", and a warehouse that starts shipping at the same moment. */
+    private static void cancelWhileShipping(Db db) throws Exception {
+        OrderService orders = new OrderService(db);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<String>> results = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                results.add(threads.submit(() -> {
+                    try {
+                        orders.cancel(DENIZ, 9);
+                        return "cancelled";
+                    } catch (UserException | SQLException e) {
+                        return DbErrors.message(e);
+                    }
+                }));
+            }
+            List<String> answers = List.of(results.get(0).get(), results.get(1).get());
+            check(answers.contains("cancelled") && answers.contains("This order is already cancelled."), "two simultaneous cancellations return the stock once");
+
+            java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+            Future<?> shipping = threads.submit(() -> db.transaction(c -> {
+                execute(c, "SELECT 1 FROM orders WHERE order_id = 5 FOR UPDATE");
+                locked.countDown();
+                execute(c, "SELECT pg_sleep(0.5)");
+                execute(c, "UPDATE orders SET status = 'shipped' WHERE order_id = 5");
+                return null;
+            }));
+            locked.await();
+            message(() -> orders.cancel(SELIN, 5), "already started shipping");
+            shipping.get();
+        } finally {
+            threads.shutdown();
+        }
+    }
+
+    private static String stockOnly(Db db) throws SQLException {
+        return text(db, "SELECT string_agg(x, '|' ORDER BY x) FROM (SELECT p::text AS x FROM stock_positions p UNION ALL SELECT b::text FROM stock_batches b) y");
     }
 
     /** The rules that must hold for all orders, old and new. */

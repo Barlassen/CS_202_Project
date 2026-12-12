@@ -56,8 +56,7 @@ final class CrudPanel extends JPanel {
         rows = new Rows(def);
         table = new JTable(rows);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setFillsViewportHeight(true);
-        table.setRowHeight(table.getFontMetrics(table.getFont()).getHeight() + 8);
+        Ui.comfortable(table);
         sorter = new TableRowSorter<>(rows);
         table.setRowSorter(sorter);
         for (int i = 0; i < def.fields.size(); i++) {

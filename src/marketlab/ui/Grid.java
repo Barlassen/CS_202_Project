@@ -37,8 +37,7 @@ final class Grid<T> extends JTable {
         setModel(new Model());
         setAutoCreateColumnsFromModel(false);
         setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        setFillsViewportHeight(true);
-        setRowHeight(getFontMetrics(getFont()).getHeight() + 8);
+        Ui.comfortable(this);
     }
 
     Grid<T> text(String title, int width, Function<T, String> value) {

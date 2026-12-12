@@ -23,10 +23,13 @@ import marketlab.service.AccountService;
 import marketlab.service.CartService;
 import marketlab.service.CatalogService;
 import marketlab.service.CheckoutService;
+import marketlab.service.OrderService;
 
 /** The main window: a menu on the left that depends on the account's role, and the open screen. */
 final class MainFrame extends JFrame {
     private static final long serialVersionUID = 1L;
+
+    private static final String MY_ORDERS = "My orders";
 
     private final transient Map<String, Supplier<Screen>> menu = new LinkedHashMap<>();
     private final transient Map<String, Screen> opened = new HashMap<>();
@@ -78,8 +81,9 @@ final class MainFrame extends JFrame {
             case CUSTOMER -> {
                 CartService cart = new CartService(db);
                 menu.put("Catalog", () -> new CatalogScreen(new CatalogService(db), cart, account, () -> choose("Cart")));
-                menu.put("Cart", () -> new CartScreen(cart, new CheckoutService(db), new CrudService(db), account, () -> choose("Catalog")));
-                pending("My orders", "B3");
+                menu.put("Cart", () -> new CartScreen(cart, new CheckoutService(db), new CrudService(db), account,
+                        () -> choose("Catalog"), this::showOrder));
+                menu.put(MY_ORDERS, () -> new OrdersScreen(new OrderService(db), account));
                 pending("Gift cards", "B5");
                 pending("My account", "C6");
                 pending("Reviews and questions", "C6");
@@ -115,12 +119,21 @@ final class MainFrame extends JFrame {
         menuList.setSelectedValue(title, true);
     }
 
-    private void open(String title) {
-        Screen screen = opened.computeIfAbsent(title, t -> {
+    private void showOrder(int orderId) {
+        ((OrdersScreen) screen(MY_ORDERS)).showOrder(orderId);
+        choose(MY_ORDERS);
+    }
+
+    private Screen screen(String title) {
+        return opened.computeIfAbsent(title, t -> {
             Screen created = menu.get(t).get();
             content.add(created, t);
             return created;
         });
+    }
+
+    private void open(String title) {
+        Screen screen = screen(title);
         cards.show(content, title);
         screen.refresh();
     }

@@ -5,6 +5,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.function.IntConsumer;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -40,7 +41,8 @@ final class CartScreen extends Screen {
     private final JLabel total = new JLabel();
     private final JButton order = new JButton("Place order");
 
-    CartScreen(CartService cart, CheckoutService checkout, CrudService records, Account account, Runnable openCatalog) {
+    CartScreen(CartService cart, CheckoutService checkout, CrudService records, Account account, Runnable openCatalog,
+               IntConsumer openOrder) {
         super(new BorderLayout(0, Ui.GAP));
         this.cart = cart;
         this.account = account;
@@ -76,7 +78,8 @@ final class CartScreen extends Screen {
         JPanel bottom = new JPanel(new BorderLayout());
         bottom.add(Ui.row(FlowLayout.LEADING, quantityLabel, quantity, change, remove), BorderLayout.LINE_START);
         bottom.add(Ui.buttons(total, order), BorderLayout.LINE_END);
-        order.addActionListener(e -> CheckoutDialog.open(this, order, checkout, records, account, this::placed));
+        order.addActionListener(e -> CheckoutDialog.open(this, order, checkout, records, account,
+                result -> placed(result, openOrder)));
 
         add(top, BorderLayout.NORTH);
         add(new JScrollPane(lines), BorderLayout.CENTER);
@@ -115,10 +118,15 @@ final class CartScreen extends Screen {
         Ui.run(this, null, () -> cart.lines(account.id()), this::show);
     }
 
-    private void placed(Checkout.Placed result) {
+    private void placed(Checkout.Placed result, IntConsumer openOrder) {
         refresh();
-        JOptionPane.showMessageDialog(this, Ui.wrap("Order " + result.orderId() + " is placed. You paid "
-                + Money.format(result.paidCents()) + "."), "Order placed", JOptionPane.INFORMATION_MESSAGE);
+        Object[] answers = {"View order", "Close"};
+        int answer = JOptionPane.showOptionDialog(this, Ui.wrap("Order " + result.orderId() + " is placed. You paid "
+                        + Money.format(result.paidCents()) + "."), "Order placed", JOptionPane.DEFAULT_OPTION,
+                JOptionPane.INFORMATION_MESSAGE, null, answers, answers[0]);
+        if (answer == 0) {
+            openOrder.accept(result.orderId());
+        }
     }
 
     private void show(List<CartLine> list) {

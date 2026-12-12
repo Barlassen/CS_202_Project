@@ -2,6 +2,7 @@ package marketlab.ui;
 
 import java.awt.Component;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -10,6 +11,7 @@ import java.awt.Insets;
 import java.awt.Window;
 import java.text.ParseException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
@@ -20,6 +22,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
+import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
@@ -33,6 +36,7 @@ import marketlab.db.UserException;
 final class Ui {
 
     static final int GAP = 8;
+    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm");
 
     private Ui() {
     }
@@ -152,6 +156,22 @@ final class Ui {
 
     static String date(LocalDateTime at) {
         return at.toLocalDate().toString();
+    }
+
+    /** Sorts correctly as text. */
+    static String dateTime(LocalDateTime at) {
+        return DATE_TIME.format(at);
+    }
+
+    /** "placed" becomes "Placed". */
+    static String capitalize(String text) {
+        return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
+    }
+
+    static void comfortable(JTable table) {
+        table.setFillsViewportHeight(true);
+        table.setRowHeight(table.getFontMetrics(table.getFont()).getHeight() + 8);
+        table.setIntercellSpacing(new Dimension(10, 1));
     }
 
     static Window windowOf(Component component) {
