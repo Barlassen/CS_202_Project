@@ -32,7 +32,7 @@ public final class CrudService {
             columns.add("t." + key + " AS key_" + key);
         }
         for (FieldDef f : def.fields) {
-            columns.add("t." + f.column);
+            columns.add(f.select());
             if (f.reference != null) {
                 columns.add("(SELECT " + f.reference.label() + " FROM " + f.reference.table() + " r WHERE r."
                         + f.reference.key() + " = t." + f.column + ") AS name_" + f.column);

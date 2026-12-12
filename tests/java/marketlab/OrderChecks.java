@@ -59,7 +59,7 @@ final class OrderChecks {
                 "the form shows the total and the 5% loyalty discount");
         check(form.addresses().size() == 2 && form.pickupPoints().size() == 2 && form.paymentMethods().size() == 2,
                 "the form offers the customer's own addresses and payment methods");
-        Checkout.Placed placed = checkout.place(DENIZ, new Checkout.Request(1, 2, null, 4, form.price().payCents()));
+        Checkout.Placed placed = checkout.place(DENIZ, new Checkout.Request(1, 2, null, 4, form.price()));
         int id = placed.orderId();
         check(id == 9 && placed.paidCents() == form.price().payCents(), "the order gets the next number: " + id);
         check(text(db, "SELECT address_id || ' ' || shipping_address_id || ' ' || status || ' ' || total_cents FROM orders WHERE order_id = " + id)
@@ -77,11 +77,10 @@ final class OrderChecks {
         check(accounts.summary(accounts.all().get(0)).get("Open orders").equals("3"), "the home screen counts the new order");
 
         // Selin has two batches of notebooks in Ankara: the older one is used first.
-        form = checkout.prepare(SELIN);
         int older = quantity(db, 12);
         cart.changeQuantity(SELIN, 3, older + 1);
         form = checkout.prepare(SELIN);
-        placed = checkout.place(SELIN, new Checkout.Request(3, null, 2, 2, form.price().payCents()));
+        placed = checkout.place(SELIN, new Checkout.Request(3, null, 2, 2, form.price()));
         check(quantity(db, 12) == 0 && quantity(db, 13) == 9, "the oldest batch is used first");
         check(placed.paidCents() == 34900L * (older + 1), "no discount in Bronze");
         check(count(db, "orders WHERE order_id = " + placed.orderId() + " AND pickup_point_id = 2 AND shipping_address_id IS NULL") == 1,
@@ -91,7 +90,7 @@ final class OrderChecks {
         Account yeni = new AccountService(db).register(new NewAccount(Role.CUSTOMER, "Yeni", "yeni@example.test", "", null, "", null));
         cart.add(yeni.id(), 5, 1);
         check(checkout.prepare(yeni.id()).addresses().isEmpty(), "a new customer can open the form");
-        message(() -> checkout.place(yeni.id(), new Checkout.Request(null, null, 1, null, 44900)), "Choose a billing address.");
+        message(() -> checkout.place(yeni.id(), new Checkout.Request(null, null, 1, null, checkout.prepare(yeni.id()).price())), "Choose a billing address.");
     }
 
     private static void failures(Db db) throws Exception {
@@ -99,7 +98,8 @@ final class OrderChecks {
         CheckoutService checkout = new CheckoutService(db);
         cart.add(CAN, 6, 2);
         cart.add(CAN, 4, 7);
-        long price = 2 * 29900 + 7 * 129900;
+        Checkout.Price price = new Checkout.Price(2 * 29900 + 7 * 129900, null, 0, List.of(), List.of());
+        Checkout.Price lower = new Checkout.Price(price.totalCents() - 1, null, 0, List.of(), List.of());
         Checkout.Request good = new Checkout.Request(4, 4, null, 3, price);
         String before = snapshot(db);
 
@@ -110,7 +110,7 @@ final class OrderChecks {
         message(() -> checkout.place(CAN, new Checkout.Request(4, 1, null, 3, price)), "address is no longer in your account");
         message(() -> checkout.place(CAN, new Checkout.Request(4, 4, null, 1, price)), "payment method is no longer in your account");
         message(() -> checkout.place(CAN, new Checkout.Request(4, null, 99, 3, price)), "linked record no longer exists");
-        message(() -> checkout.place(CAN, new Checkout.Request(4, 4, null, 3, price - 1)), "The price has changed.");
+        message(() -> checkout.place(CAN, new Checkout.Request(4, 4, null, 3, lower)), "The price has changed.");
 
         // The first line could be reserved, the second can't: nothing may be left behind.
         change(db, "UPDATE stock_positions SET available_qty = 6 WHERE seller_id = 2 AND variant_id = 4");
@@ -158,7 +158,7 @@ final class OrderChecks {
             for (int id : ids) {
                 Checkout form = checkout.prepare(id);
                 Checkout.Request request = new Checkout.Request(form.addresses().get(0).id(), form.addresses().get(0).id(), null,
-                        form.paymentMethods().get(0).id(), form.price().payCents());
+                        form.paymentMethods().get(0).id(), form.price());
                 for (int i = 0; i < 2; i++) {
                     results.add(threads.submit(() -> {
                         try {
@@ -225,12 +225,12 @@ final class OrderChecks {
         cart.add(CAN, 3, 7);
         cart.add(CAN, 2, 12);
         Checkout form = checkout.prepare(CAN);
-        int id = checkout.place(CAN, new Checkout.Request(4, 4, null, 3, form.price().payCents())).orderId();
+        int id = checkout.place(CAN, new Checkout.Request(4, 4, null, 3, form.price())).orderId();
         check(!stockOnly(db).equals(stock) && count(db, "stock_reservations WHERE order_id = " + id) >= 3, "the order holds stock in several places");
         change(db, "INSERT INTO gift_card_uses VALUES (2, " + id + ", 20000)");
         check(text(db, "SELECT balance_cents FROM gift_cards WHERE gift_card_id = 2").equals("5000"), "using a gift card lowers its balance");
         message(() -> change(db, "INSERT INTO gift_card_uses VALUES (2, 1, 5001)"), "The balance of this gift card is too low.");
-        message(() -> change(db, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (3, " + id + ")"), "Coupon LASTONE can only be used 1 time(s)");
+        message(() -> change(db, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (3, " + id + ")"), "Coupon LASTONE can't be used more than 1 time(s)");
         message(() -> change(db, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (4, " + id + ")"), "Coupon AUTUMN20 is only valid from");
         change(db, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (2, " + id + ")");
         int coupons = count(db, "coupon_redemptions");
@@ -296,7 +296,7 @@ final class OrderChecks {
     }
 
     /** The rules that must hold for all orders, old and new. */
-    private static void consistent(Db db) throws Exception {
+    static void consistent(Db db) throws Exception {
         check(count(db, """
                 (SELECT 1 FROM stock_positions p LEFT JOIN stock_batches b USING (seller_id, variant_id, warehouse_id)
                  GROUP BY p.seller_id, p.variant_id, p.warehouse_id HAVING p.available_qty <> COALESCE(SUM(b.quantity), 0)) x""") == 0,
@@ -312,7 +312,7 @@ final class OrderChecks {
                 "totals and reservations match the order lines");
     }
 
-    private static void change(Db db, String sql) throws SQLException {
+    static void change(Db db, String sql) throws SQLException {
         db.transaction(c -> execute(c, sql));
     }
 
@@ -326,16 +326,17 @@ final class OrderChecks {
     }
 
     /** The contents of everything an order writes to. */
-    private static String snapshot(Db db) throws SQLException {
+    static String snapshot(Db db) throws SQLException {
         StringBuilder all = new StringBuilder();
         for (String table : List.of("orders", "order_lines", "stock_reservations", "stock_positions", "stock_batches", "stock_movements",
-                "order_status_events", "payments", "payment_transactions", "invoices", "invoice_lines", "cart_lines")) {
+                "order_status_events", "payments", "payment_transactions", "invoices", "invoice_lines", "cart_lines",
+                "coupon_redemptions", "gift_card_uses", "gift_cards")) {
             all.append(table).append(text(db, "SELECT md5(string_agg(x, '|' ORDER BY x)) FROM (SELECT t::text AS x FROM " + table + " t) y"));
         }
         return all.toString();
     }
 
-    private static String text(Db db, String sql) throws SQLException {
+    static String text(Db db, String sql) throws SQLException {
         return db.read(c -> {
             try (Statement s = c.createStatement(); ResultSet r = s.executeQuery(sql)) {
                 r.next();

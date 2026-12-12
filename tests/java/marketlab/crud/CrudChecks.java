@@ -54,6 +54,8 @@ public final class CrudChecks {
         List<TableDef> all = new ArrayList<>(Definitions.locationsAndTax());
         all.add(Definitions.addresses(1));
         all.add(Definitions.paymentMethods(1));
+        all.add(Definitions.promotions(1));
+        all.add(Definitions.coupons(1));
         for (TableDef def : all) {
             int rows = service.list(def).size();
             String owner = def.ownerColumn() == null ? "" : " WHERE " + def.ownerColumn() + " = " + def.ownerId();

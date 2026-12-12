@@ -23,7 +23,9 @@ import marketlab.service.AccountService;
 import marketlab.service.CartService;
 import marketlab.service.CatalogService;
 import marketlab.service.CheckoutService;
+import marketlab.service.GiftCardService;
 import marketlab.service.OrderService;
+import marketlab.service.SellerService;
 
 /** The main window: a menu on the left that depends on the account's role, and the open screen. */
 final class MainFrame extends JFrame {
@@ -84,14 +86,14 @@ final class MainFrame extends JFrame {
                 menu.put("Cart", () -> new CartScreen(cart, new CheckoutService(db), new CrudService(db), account,
                         () -> choose("Catalog"), this::showOrder));
                 menu.put(MY_ORDERS, () -> new OrdersScreen(new OrderService(db), account));
-                pending("Gift cards", "B5");
+                menu.put("Gift cards", () -> new GiftCardScreen(new GiftCardService(db), account));
                 pending("My account", "C6");
                 pending("Reviews and questions", "C6");
                 pending("Support", "C5");
             }
             case STAFF -> {
                 pending("Listings", "C3");
-                pending("Promotions", "B5");
+                menu.put("Promotions", () -> new PromotionsScreen(new SellerService(db), new CrudService(db), account));
                 pending("Stock", "C3");
                 pending("Procurement", "C4");
                 pending("Shipping", "C1");

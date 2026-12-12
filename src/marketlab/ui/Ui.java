@@ -2,7 +2,6 @@ package marketlab.ui;
 
 import java.awt.Component;
 import java.awt.Cursor;
-import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -36,6 +35,7 @@ import marketlab.db.UserException;
 final class Ui {
 
     static final int GAP = 8;
+    static final Border CELL_PADDING = BorderFactory.createEmptyBorder(0, 5, 0, 5);
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm");
 
     private Ui() {
@@ -144,12 +144,16 @@ final class Ui {
         return spinner;
     }
 
+    static int value(JSpinner quantity) {
+        return value(quantity, "Enter a quantity between 1 and 9999.");
+    }
+
     /** Includes a number that was typed but not confirmed with Enter. */
-    static int value(JSpinner spinner) {
+    static int value(JSpinner spinner, String error) {
         try {
             spinner.commitEdit();
         } catch (ParseException e) {
-            throw new UserException("Enter a quantity between 1 and 9999.");
+            throw new UserException(error);
         }
         return (Integer) spinner.getValue();
     }
@@ -171,7 +175,6 @@ final class Ui {
     static void comfortable(JTable table) {
         table.setFillsViewportHeight(true);
         table.setRowHeight(table.getFontMetrics(table.getFont()).getHeight() + 8);
-        table.setIntercellSpacing(new Dimension(10, 1));
     }
 
     static Window windowOf(Component component) {

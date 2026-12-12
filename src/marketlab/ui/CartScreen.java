@@ -122,7 +122,8 @@ final class CartScreen extends Screen {
         refresh();
         Object[] answers = {"View order", "Close"};
         int answer = JOptionPane.showOptionDialog(this, Ui.wrap("Order " + result.orderId() + " is placed. You paid "
-                        + Money.format(result.paidCents()) + "."), "Order placed", JOptionPane.DEFAULT_OPTION,
+                        + Money.format(result.paidCents()) + (result.giftCardCents() == 0 ? ""
+                        : " and " + Money.format(result.giftCardCents()) + " with gift cards") + "."), "Order placed", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.INFORMATION_MESSAGE, null, answers, answers[0]);
         if (answer == 0) {
             openOrder.accept(result.orderId());

@@ -57,7 +57,9 @@ final class RecordDialog extends JDialog {
                     input.setEnabled(false);
                     inputs.remove(field.column);
                 }
-                form.add(field.isRequired() ? field.label : field.label + " (optional)", input);
+                String pattern = field.type.pattern();
+                form.add(field.label + (pattern.isEmpty() ? "" : " (" + pattern + ")")
+                        + (field.isRequired() ? "" : " (optional)"), input);
             }
         }
 

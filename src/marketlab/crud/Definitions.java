@@ -47,6 +47,27 @@ public final class Definitions {
                 .orderBy("method_type, masked_number").ownedBy("customer_id", customerId);
     }
 
+    public static TableDef promotions(int sellerId) {
+        return TableDef.of("promotions", "Promotions", "promotion", List.of("promotion_id"),
+                        text("name", "Name"), of(FieldType.INTEGER, "discount_percent", "Discount (%)").between(1, 100),
+                        of(FieldType.DATE_TIME, "starts_at", "Starts"), of(FieldType.DATE_TIME, "ends_at", "Ends"),
+                        FieldDef.computed(FieldType.TEXT, "state", "Status", """
+                                CASE WHEN LOCALTIMESTAMP < t.starts_at THEN 'Planned'
+                                     WHEN LOCALTIMESTAMP > t.ends_at THEN 'Ended' ELSE 'Active' END"""))
+                .orderBy("ends_at DESC, promotion_id").ownedBy("seller_id", sellerId);
+    }
+
+    public static TableDef coupons(int promotionId) {
+        return TableDef.of("coupons", "Coupons", "coupon", List.of("coupon_id"),
+                        text("code", "Code").upperCase()
+                                .matching("[A-Z0-9-]{3,20}", "Enter 3 to 20 letters (A-Z), digits or hyphens."),
+                        of(FieldType.INTEGER, "max_uses", "Maximum uses").between(1, 1_000_000),
+                        FieldDef.computed(FieldType.INTEGER, "used", "Used",
+                                "SELECT COUNT(*)::int FROM coupon_redemptions r WHERE r.coupon_id = t.coupon_id"))
+                .orderBy("code").duplicate("This coupon code is already in use. Choose another one.")
+                .ownedBy("promotion_id", promotionId);
+    }
+
     private static FieldDef country() {
         return reference("country_code", "Country", "countries", "country_code", "r.name");
     }

@@ -60,6 +60,7 @@ final class Grid<T> extends JTable {
             @Override
             protected void setValue(Object shown) {
                 setText(shown == null ? "" : format.apply(shown));
+                setBorder(Ui.CELL_PADDING);
             }
         };
         cell.setHorizontalAlignment(number ? SwingConstants.TRAILING : SwingConstants.LEADING);

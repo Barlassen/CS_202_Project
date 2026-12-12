@@ -17,7 +17,8 @@ public final class DbErrors {
             "couriers_license_no_key", "That licence number is already in use.",
             "couriers_vehicle_id_key", "Another courier already uses that vehicle.",
             "stock_positions_available_qty_check", "There isn't enough stock.",
-            "gift_cards_balance_cents_check", "The balance of this gift card is too low.");
+            "gift_cards_balance_cents_check", "The balance of this gift card is too low.",
+            "promotions_check", "The end has to be after the start.");
 
     private DbErrors() {
     }

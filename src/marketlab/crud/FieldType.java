@@ -49,6 +49,15 @@ public enum FieldType {
         return this == REFERENCE ? r.getObject(column) : r.getObject(column, javaClass);
     }
 
+    /** How a date has to be typed, for the label in the form. */
+    public String pattern() {
+        return switch (this) {
+            case DATE -> "yyyy-mm-dd";
+            case DATE_TIME -> "yyyy-mm-dd hh:mm";
+            default -> "";
+        };
+    }
+
     public String format(Object value) {
         if (value == null) {
             return "";

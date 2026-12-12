@@ -9,6 +9,7 @@ import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -46,6 +47,8 @@ final class CrudPanel extends JPanel {
     private final JButton edit = new JButton("Edit");
     private final JButton delete = new JButton("Delete");
     private int requests;
+    private transient Consumer<Row> selectionAction = row -> { };
+    private boolean loading;
 
     CrudPanel(CrudService service, TableDef def) {
         super(new BorderLayout(0, Ui.GAP));
@@ -62,7 +65,11 @@ final class CrudPanel extends JPanel {
         for (int i = 0; i < def.fields.size(); i++) {
             table.getColumnModel().getColumn(i).setCellRenderer(new Cell(def.fields.get(i).type));
         }
-        table.getSelectionModel().addListSelectionListener(e -> updateButtons());
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting() && !loading) {
+                selectionChanged();
+            }
+        });
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -120,6 +127,16 @@ final class CrudPanel extends JPanel {
         updateButtons();
     }
 
+    /** Called with the selected record, or with null when nothing is selected. Also after the list was loaded. */
+    void onSelect(Consumer<Row> action) {
+        selectionAction = action;
+    }
+
+    private void selectionChanged() {
+        updateButtons();
+        selectionAction.accept(selected());
+    }
+
     void refresh() {
         Row current = selected();
         refresh(current == null ? null : current.key());
@@ -136,6 +153,7 @@ final class CrudPanel extends JPanel {
     }
 
     private void show(List<Row> list, Map<String, Object> select) {
+        loading = true;
         rows.show(list);
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).key().equals(select)) {
@@ -146,7 +164,8 @@ final class CrudPanel extends JPanel {
                 }
             }
         }
-        updateButtons();
+        loading = false;
+        selectionChanged();
         updateCount();
     }
 
@@ -279,7 +298,9 @@ final class CrudPanel extends JPanel {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focused,
                                                        int row, int column) {
             String text = type == FieldType.REFERENCE ? (String) value : type.format(value);
-            return super.getTableCellRendererComponent(table, text, selected, focused, row, column);
+            super.getTableCellRendererComponent(table, text, selected, focused, row, column);
+            setBorder(Ui.CELL_PADDING);
+            return this;
         }
     }
 }

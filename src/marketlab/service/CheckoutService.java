@@ -5,6 +5,8 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
 import marketlab.db.Db;
 import marketlab.db.UserException;
 
@@ -37,10 +39,42 @@ public final class CheckoutService {
 
     /** The cart, the choices and the price, for the form. Nothing is reserved yet. */
     public Checkout prepare(int customerId) throws SQLException {
+        return prepare(customerId, List.of(), List.of(), List.of());
+    }
+
+    /** Loads everything again and keeps the coupons and gift cards that can still be used. */
+    public Checkout reload(int customerId, Checkout.Price before) throws SQLException {
+        return prepare(customerId, before.couponCodes(), before.giftCardCodes(), List.of());
+    }
+
+    public Checkout addCoupon(int customerId, Checkout.Price before, String typed) throws SQLException {
+        String code = code(typed);
+        return prepare(customerId, Pricing.with(before.couponCodes(), code), before.giftCardCodes(), List.of(code));
+    }
+
+    public Checkout addGiftCard(int customerId, Checkout.Price before, String typed) throws SQLException {
+        String code = code(typed);
+        return prepare(customerId, before.couponCodes(), Pricing.with(before.giftCardCodes(), code), List.of(code));
+    }
+
+    /** Removes a coupon or a gift card. */
+    public Checkout remove(int customerId, Checkout.Price before, String code) throws SQLException {
+        return prepare(customerId, before.couponCodes().stream().filter(other -> !other.equals(code)).toList(),
+                before.giftCardCodes().stream().filter(other -> !other.equals(code)).toList(), List.of());
+    }
+
+    private static String code(String typed) {
+        String code = typed.strip().toUpperCase(Locale.ROOT);
+        if (code.isEmpty()) {
+            throw new UserException("Enter a code first.");
+        }
+        return code;
+    }
+
+    private Checkout prepare(int customerId, List<String> coupons, List<String> giftCards, List<String> required) throws SQLException {
         List<CartLine> lines = cart.lines(customerId);
-        long total = lines.stream().mapToLong(CartLine::totalCents).sum();
         return db.read(c -> new Checkout(lines, addresses(c, customerId), pickupPoints(c), paymentMethods(c, customerId),
-                price(c, customerId, total)));
+                Pricing.price(c, customerId, coupons, giftCards, required)));
     }
 
     private static List<Option<Integer>> addresses(Connection c, int customerId) throws SQLException {
@@ -62,12 +96,6 @@ public final class CheckoutService {
                 FROM payment_methods WHERE customer_id = ? ORDER BY payment_method_id""", customerId);
     }
 
-    private static Checkout.Price price(Connection c, int customerId, long total) throws SQLException {
-        return Rows.first(c, r -> new Checkout.Price(total, r.getString(1), r.getInt(2)), """
-                SELECT t.name, COALESCE(t.discount_percent, 0)
-                FROM customers c LEFT JOIN loyalty_tiers t USING (tier_id) WHERE c.account_id = ?""", customerId);
-    }
-
     public Checkout.Placed place(int customerId, Checkout.Request request) throws SQLException {
         checkRequest(request);
         return db.transaction(c -> {
@@ -77,11 +105,14 @@ public final class CheckoutService {
             checkOwnRecords(c, customerId, request);
             List<Position> stock = lockStock(c, cartId);
 
-            Checkout.Price price = price(c, customerId, items.stream().mapToLong(i -> (long) i.priceCents() * i.quantity()).sum());
+            Checkout.Price agreed = request.agreed();
+            Pricing.lock(c, agreed);
+            Checkout.Price price = Pricing.price(c, customerId, agreed.couponCodes(), agreed.giftCardCodes(),
+                    Stream.concat(agreed.couponCodes().stream(), agreed.giftCardCodes().stream()).toList());
             if (price.totalCents() > Integer.MAX_VALUE) {
                 throw new UserException("This order is too large. Split it into smaller orders.");
             }
-            if (price.payCents() != request.agreedCents()) {
+            if (!price.equals(agreed)) {
                 throw new UserException("The price has changed. The new amount is " + Money.format(price.payCents())
                         + ". Check your cart before you order.");
             }
@@ -98,9 +129,10 @@ public final class CheckoutService {
             }
             Rows.update(c, "INSERT INTO order_status_events(order_id, status) VALUES (?, 'placed')", orderId);
             pay(c, customerId, orderId, request.paymentMethodId(), price.payCents());
+            useCodes(c, orderId, price);
             invoice(c, orderId);
             Rows.update(c, "DELETE FROM cart_lines WHERE cart_id = ?", cartId);
-            return new Checkout.Placed(orderId, price.payCents());
+            return new Checkout.Placed(orderId, price.payCents(), price.giftCardCents());
         });
     }
 
@@ -232,6 +264,17 @@ public final class CheckoutService {
         Rows.update(c, """
                 INSERT INTO payment_transactions(payment_id, order_id, kind, status, amount_cents)
                 VALUES (?, ?, 'capture', 'approved', ?)""", paymentId, orderId, (int) amount);
+    }
+
+    /** The gift_card_balance trigger lowers the balance of the cards. */
+    private static void useCodes(Connection c, int orderId, Checkout.Price price) throws SQLException {
+        for (Checkout.Coupon coupon : price.coupons()) {
+            Rows.update(c, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (?, ?)", coupon.id(), orderId);
+        }
+        for (Checkout.GiftCard card : price.giftCards()) {
+            Rows.update(c, "INSERT INTO gift_card_uses(gift_card_id, order_id, amount_cents) VALUES (?, ?, ?)",
+                    card.id(), orderId, (int) card.cents());
+        }
     }
 
     /** The VAT rate is the standard rate of the country of the billing address. Prices include it. */

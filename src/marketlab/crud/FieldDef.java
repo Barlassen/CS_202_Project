@@ -17,6 +17,8 @@ public final class FieldDef {
     public final String label;
     public final FieldType type;
     final Reference reference;
+    /** For a value that is calculated instead of stored. */
+    private String sql;
     private final List<String> choices;
     private boolean required = true;
     private boolean readOnly;
@@ -49,6 +51,18 @@ public final class FieldDef {
 
     static FieldDef reference(String column, String label, String table, String key, String labelSql) {
         return new FieldDef(column, label, FieldType.REFERENCE, new Reference(table, key, labelSql), List.of());
+    }
+
+    /** A calculated value for the list. In the expression, t is the table of the form. */
+    static FieldDef computed(FieldType type, String name, String label, String sql) {
+        FieldDef field = of(type, name, label).readOnly();
+        field.sql = sql;
+        return field;
+    }
+
+    /** The expression that reads this field in a list. */
+    String select() {
+        return sql == null ? "t." + column : "(" + sql + ") AS " + column;
     }
 
     FieldDef optional() {

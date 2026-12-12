@@ -4,6 +4,8 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.Window;
+import java.awt.event.ActionListener;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Vector;
 import java.util.function.Consumer;
@@ -11,14 +13,17 @@ import javax.swing.ButtonGroup;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JSeparator;
+import javax.swing.JTextField;
 import marketlab.crud.CrudService;
 import marketlab.crud.Definitions;
 import marketlab.crud.TableDef;
+import marketlab.db.UserException;
 import marketlab.service.Account;
 import marketlab.service.Checkout;
 import marketlab.service.CheckoutService;
@@ -38,10 +43,11 @@ final class CheckoutDialog extends JDialog {
     private final JComboBox<Option<Integer>> pickupPoint = choices();
     private final JComboBox<Option<Integer>> billingAddress = choices();
     private final JComboBox<Option<Integer>> paymentMethod = choices();
-    private final JLabel items = new JLabel();
-    private final JLabel discountName = Ui.plain("");
-    private final JLabel discount = new JLabel();
-    private final JLabel pay = new JLabel();
+    private final JTextField coupon = new JTextField(16);
+    private final JTextField giftCard = new JTextField(16);
+    private final JButton addCoupon = new JButton("Add coupon");
+    private final JButton addGiftCard = new JButton("Add gift card");
+    private final JPanel summary = new JPanel(new BorderLayout());
     private final JButton order = new JButton("Place order");
     private transient Checkout current;
 
@@ -51,7 +57,6 @@ final class CheckoutDialog extends JDialog {
         Ui.run(parent, button, () -> checkout.prepare(account.id()), prepared -> {
             CheckoutDialog dialog = new CheckoutDialog(Ui.windowOf(parent), checkout, records, account, placed);
             dialog.show(prepared);
-            dialog.pack();
             dialog.setLocationRelativeTo(parent);
             dialog.setVisible(true);
         });
@@ -75,13 +80,21 @@ final class CheckoutDialog extends JDialog {
         JButton newMethod = new JButton("New payment method");
         newMethod.addActionListener(e -> add(newMethod, Definitions.paymentMethods(account.id()), paymentMethod));
 
-        pay.setFont(pay.getFont().deriveFont(Font.BOLD, pay.getFont().getSize2D() * 1.2f));
+        // With an action of its own, Enter adds the code instead of placing the order.
+        ActionListener useCoupon = e -> use(addCoupon, coupon, checkout::addCoupon);
+        coupon.addActionListener(useCoupon);
+        addCoupon.addActionListener(useCoupon);
+        ActionListener useGiftCard = e -> use(addGiftCard, giftCard, checkout::addGiftCard);
+        giftCard.addActionListener(useGiftCard);
+        addGiftCard.addActionListener(useGiftCard);
+
         Ui.Form form = new Ui.Form();
         form.add(ship, shippingAddress).add(pickUp, pickupPoint).add("Billing address", billingAddress)
                 .addWide(Ui.buttons(newAddress))
                 .add("Payment method", paymentMethod).addWide(Ui.buttons(newMethod))
+                .add("Coupon code", code(coupon, addCoupon)).add("Gift card code", code(giftCard, addGiftCard))
                 .addWide(new JSeparator())
-                .add("Items", items).add(discountName, discount).add("To pay", pay)
+                .addWide(summary)
                 .addWide(new JLabel("This is a demo payment. No money is charged."));
 
         order.addActionListener(e -> place(placed));
@@ -107,13 +120,57 @@ final class CheckoutDialog extends JDialog {
         fill(billingAddress, loaded.addresses(), "No address yet");
         fill(pickupPoint, loaded.pickupPoints(), "No pickup points");
         fill(paymentMethod, loaded.paymentMethods(), "No payment method yet");
-        Checkout.Price price = loaded.price();
-        items.setText(Money.format(price.totalCents()));
-        discountName.setText(price.tier() == null ? "Loyalty discount"
-                : "Loyalty discount (" + price.tier() + ", " + price.discountPercent() + "%)");
-        discount.setText((price.discountCents() > 0 ? "-" : "") + Money.format(price.discountCents()));
-        pay.setText(Money.format(price.payCents()));
+        summary.removeAll();
+        summary.add(summary(loaded.price()), BorderLayout.CENTER);
         updateDelivery();
+        pack();
+    }
+
+    private JPanel summary(Checkout.Price price) {
+        Ui.Form form = new Ui.Form();
+        form.add("Items", new JLabel(Money.format(price.totalCents())));
+        if (price.loyaltyCents() > 0) {
+            form.add(Ui.plain("Loyalty discount (" + price.tier() + ", " + price.loyaltyPercent() + "%)"), minus(price.loyaltyCents()));
+        }
+        for (Checkout.Coupon used : price.coupons()) {
+            form.add(Ui.plain("Coupon " + used.code() + " (" + used.seller() + ", " + used.percent() + "%)"),
+                    removable(used.cents(), used.code()));
+        }
+        for (Checkout.GiftCard used : price.giftCards()) {
+            form.add(Ui.plain("Gift card " + used.code()), removable(used.cents(), used.code()));
+        }
+        JLabel pay = new JLabel(Money.format(price.payCents()));
+        pay.setFont(pay.getFont().deriveFont(Font.BOLD, pay.getFont().getSize2D() * 1.2f));
+        return form.add("To pay", pay);
+    }
+
+    private static JLabel minus(long cents) {
+        return new JLabel("-" + Money.format(cents));
+    }
+
+    private JPanel removable(long cents, String code) {
+        JButton remove = new JButton("Remove");
+        remove.getAccessibleContext().setAccessibleName("Remove " + code);
+        remove.addActionListener(e -> Ui.run(this, remove, () -> checkout.remove(account.id(), current.price(), code), this::show));
+        return code(minus(cents), remove);
+    }
+
+    private static JPanel code(JComponent field, JButton button) {
+        JPanel panel = new JPanel(new BorderLayout(Ui.GAP, 0));
+        panel.add(field, BorderLayout.CENTER);
+        panel.add(button, BorderLayout.LINE_END);
+        return panel;
+    }
+
+    private interface CodeAction {
+        Checkout add(int customerId, Checkout.Price before, String code) throws SQLException;
+    }
+
+    private void use(JButton button, JTextField field, CodeAction action) {
+        Ui.run(this, button, () -> action.add(account.id(), current.price(), field.getText()), loaded -> {
+            field.setText("");
+            show(loaded);
+        });
     }
 
     private static void fill(JComboBox<Option<Integer>> list, List<Option<Integer>> options, String empty) {
@@ -143,24 +200,27 @@ final class CheckoutDialog extends JDialog {
     /** Adds a record without leaving the order and selects it in the list. */
     private void add(JButton button, TableDef def, JComboBox<Option<Integer>> list) {
         RecordDialog.open(this, button, records, def, null, key ->
-                Ui.run(this, button, () -> checkout.prepare(account.id()), loaded -> {
+                Ui.run(this, button, () -> checkout.reload(account.id(), current.price()), loaded -> {
                     show(loaded);
                     choose(list, key.values().iterator().next());
-                    pack();
                 }));
     }
 
     private void place(Consumer<Checkout.Placed> placed) {
+        if (!coupon.getText().isBlank() || !giftCard.getText().isBlank()) {
+            Ui.showError(this, new UserException("You typed a code but didn't add it. Add the code or clear the field."));
+            return;
+        }
         Checkout.Request request = new Checkout.Request(chosen(billingAddress),
                 ship.isSelected() ? chosen(shippingAddress) : null, pickUp.isSelected() ? chosen(pickupPoint) : null,
-                chosen(paymentMethod), current.price().payCents());
+                chosen(paymentMethod), current.price());
         Ui.run(this, order, () -> checkout.place(account.id(), request), result -> {
             dispose();
             placed.accept(result);
         }, problem -> {
             Ui.showError(this, problem);
             // Prices, stock or saved records may have changed in the meantime.
-            Ui.run(this, order, () -> checkout.prepare(account.id()), this::show);
+            Ui.run(this, order, () -> checkout.reload(account.id(), current.price()), this::show);
         });
     }
 }

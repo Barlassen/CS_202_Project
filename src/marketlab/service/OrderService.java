@@ -169,6 +169,9 @@ public final class OrderService {
 
     private static void returnMoney(Connection c, int orderId) throws SQLException {
         Rows.update(c, "DELETE FROM coupon_redemptions WHERE order_id = ?", orderId);
+        Rows.list(c, r -> r.getInt(1), """
+                SELECT g.gift_card_id FROM gift_cards g JOIN gift_card_uses u USING (gift_card_id)
+                WHERE u.order_id = ? ORDER BY g.gift_card_id FOR UPDATE OF g""", orderId);
         // The gift_card_balance trigger gives the amounts back to the cards.
         Rows.update(c, "DELETE FROM gift_card_uses WHERE order_id = ?", orderId);
         Rows.update(c, "UPDATE payment_transactions SET status = 'voided' WHERE order_id = ? AND kind = 'capture'", orderId);

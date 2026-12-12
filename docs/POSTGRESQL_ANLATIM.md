@@ -89,6 +89,7 @@ Eşzamanlı iki bağlantı aynı depodaki son birimi sevk etmeye çalışabilir.
 | Para iadesinin tutarı | 450 kuruş tahsilattan 300 + 150 kuruş geri ödeme | Aynı tahsilattan 300 + 151 kuruş geri ödeme |
 | Kupon limiti | `max_uses = 1` olan kuponu tek siparişte kullanma | Aynı kuponu ikinci siparişte kullanma |
 | Kupon süresi | Promosyon tarihleri içinde kullanma | Başlamadan veya bittikten sonra kullanma |
+| Promosyon süresi | Bitişi başlangıcından sonra olan promosyon | Bitişi başlangıcına eşit veya ondan önce olan promosyon |
 | Hediye kartı | 100 kuruşluk kartı 60 + 40 kuruş olarak kullanma | Aynı kartı 60 + 41 kuruş olarak kullanma |
 
 İlk üç kural siparişe aittir, bu yüzden `check_order_allocation` içinde işlem sonunda denetlenir. Para iadesinde yalnızca `approved` durumundaki hareketler toplanır.

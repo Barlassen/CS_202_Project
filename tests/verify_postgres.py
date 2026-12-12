@@ -236,6 +236,7 @@ def check_coupons(conn, schema):
           (3,1,'Later',CURRENT_TIMESTAMP+INTERVAL '1 day',CURRENT_TIMESTAMP+INTERVAL '2 days',5);
         INSERT INTO coupons(coupon_id,promotion_id,code,max_uses) VALUES(1,1,'ONE',1),(2,2,'OVER',9),(3,3,'LATER',9),(4,1,'TWO',2)
     """)
+    reject(conn, "UPDATE promotions SET ends_at=starts_at WHERE promotion_id=1", "23514")
     redeem = "INSERT INTO coupon_redemptions(coupon_id,order_id) VALUES({},{})".format
     reject(conn, redeem(2, 1), "23514")
     reject(conn, redeem(3, 1), "23514")
