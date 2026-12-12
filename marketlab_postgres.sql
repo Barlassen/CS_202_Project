@@ -24,6 +24,8 @@ DROP FUNCTION IF EXISTS set_reservation_listing();
 DROP FUNCTION IF EXISTS check_changed_orders();
 DROP FUNCTION IF EXISTS check_order_allocation(integer);
 DROP FUNCTION IF EXISTS recheck_truncated_reservations();
+DROP FUNCTION IF EXISTS move_reserved_stock();
+DROP FUNCTION IF EXISTS release_truncated_reservations();
 
 CREATE TABLE countries (
   country_code CHAR(2) PRIMARY KEY CHECK(length(country_code) = 2), name TEXT NOT NULL UNIQUE
@@ -514,19 +516,47 @@ END $$;
 CREATE TRIGGER reservation_listing BEFORE INSERT OR UPDATE OF order_id, line_no ON stock_reservations
   FOR EACH ROW EXECUTE FUNCTION set_reservation_listing();
 
+CREATE FUNCTION move_reserved_stock() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    UPDATE stock_positions SET available_qty = available_qty + OLD.quantity
+    WHERE (seller_id, variant_id, warehouse_id) = (OLD.seller_id, OLD.variant_id, OLD.warehouse_id);
+  END IF;
+  IF TG_OP <> 'DELETE' THEN
+    UPDATE stock_positions SET available_qty = available_qty - NEW.quantity
+    WHERE (seller_id, variant_id, warehouse_id) = (NEW.seller_id, NEW.variant_id, NEW.warehouse_id);
+  END IF;
+  RETURN NULL;
+END $$;
+
+CREATE TRIGGER reserved_stock AFTER INSERT OR DELETE
+  OR UPDATE OF seller_id, variant_id, warehouse_id, quantity ON stock_reservations
+  FOR EACH ROW EXECUTE FUNCTION move_reserved_stock();
+
 CREATE FUNCTION check_order_allocation(checked_order integer) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   UPDATE orders SET placed_at = placed_at WHERE order_id = checked_order;
   IF NOT FOUND THEN RETURN; END IF;
 
   IF EXISTS (
+    SELECT 1 FROM orders o
+    WHERE o.order_id = checked_order AND o.total_cents <> (
+      SELECT COALESCE(SUM(l.quantity::bigint * l.unit_price_cents), 0)
+      FROM order_lines l WHERE l.order_id = o.order_id)
+  ) THEN
+    RAISE EXCEPTION 'total_cents must equal the sum of quantity x unit_price_cents in order %', checked_order
+      USING ERRCODE = '23514';
+  END IF;
+
+  IF EXISTS (
     SELECT 1 FROM order_lines l
+    JOIN orders o USING (order_id)
     LEFT JOIN stock_reservations r USING (order_id, line_no)
     WHERE l.order_id = checked_order
-    GROUP BY l.line_no, l.quantity
-    HAVING COALESCE(SUM(r.quantity), 0) <> l.quantity
+    GROUP BY l.line_no, l.quantity, o.status
+    HAVING COALESCE(SUM(r.quantity), 0) <> CASE WHEN o.status = 'cancelled' THEN 0 ELSE l.quantity END
   ) THEN
-    RAISE EXCEPTION 'Reservations must total the ordered quantity in order %', checked_order
+    RAISE EXCEPTION 'Reservations must total the ordered quantity (zero if cancelled) in order %', checked_order
       USING ERRCODE = '23514';
   END IF;
 
@@ -566,6 +596,8 @@ BEGIN
   RETURN NULL;
 END $$;
 
+CREATE CONSTRAINT TRIGGER order_header AFTER INSERT OR UPDATE OF total_cents, status ON orders
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_changed_orders();
 CREATE CONSTRAINT TRIGGER order_line_allocation AFTER INSERT OR UPDATE OR DELETE ON order_lines
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_changed_orders();
 CREATE CONSTRAINT TRIGGER reserved_allocation AFTER INSERT OR UPDATE OR DELETE ON stock_reservations
@@ -578,6 +610,17 @@ CREATE CONSTRAINT TRIGGER returned_allocation AFTER INSERT OR UPDATE OR DELETE O
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_changed_orders();
 CREATE CONSTRAINT TRIGGER active_returns AFTER UPDATE OF status ON return_requests
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_changed_orders();
+
+CREATE FUNCTION release_truncated_reservations() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE stock_positions p SET available_qty = p.available_qty + r.quantity
+  FROM (SELECT seller_id, variant_id, warehouse_id, SUM(quantity) AS quantity
+        FROM stock_reservations GROUP BY seller_id, variant_id, warehouse_id) r
+  WHERE (p.seller_id, p.variant_id, p.warehouse_id) = (r.seller_id, r.variant_id, r.warehouse_id);
+  RETURN NULL;
+END $$;
+CREATE TRIGGER released_reservations BEFORE TRUNCATE ON stock_reservations
+  FOR EACH STATEMENT EXECUTE FUNCTION release_truncated_reservations();
 
 CREATE FUNCTION recheck_truncated_reservations() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

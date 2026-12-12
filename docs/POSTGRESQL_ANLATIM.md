@@ -63,13 +63,23 @@ Bir satıcının aynı varyantından **5 adet** sipariş edildiğini düşün. K
 | Kontrol | Kabul edilen örnek | Hata veren örnek |
 | --- | --- | --- |
 | Rezervasyon toplamı | İki depodan 3 + 2 = 5 adet | Toplam 4 veya 6 adet ile işlemi tamamlama |
+| Depo stoğu | 10 adetlik pozisyondan iki siparişe 6 + 4 adet ayırma | Aynı pozisyondan iki siparişe 8 + 8 adet ayırma |
+| Sipariş tutarı | 5 adet × 100 kuruş için `total_cents = 500` | Aynı kalemler için `total_cents = 1` |
 | Sevkiyat toplamı | Birinci depodan önce 2, sonra 1 adet gönderme | Aynı depodan 2 + 2 adet gönderme. Diğer deponun 2 adedi bu açığı kapatamaz. |
 | İade miktarı | Bekleyen ve onaylı taleplerde aynı kalem için toplam en fazla 5 adet | İki aktif talepte toplam 6 adet. Reddedilmiş talepler bu toplama girmez. |
 
 `check_changed_orders` değişen kaydın siparişini bulur. Bir satır başka siparişe taşınırsa her iki sipariş de kontrol edilir. `check_order_allocation` sipariş bazında yukarıdaki toplamları denetler. İlgili satırlardaki ekleme, güncelleme ve silmelerin yanı sıra sevkiyatın satıcı/depo değişikliği ve iade talebinin durum değişikliği de denetimi tetikler. Bir kural bozulduğunda `23514` hatası gelir. Rezervasyon tablosunda `TRUNCATE` kullanıldığında kalan sipariş kalemleri için kontrol yeniden sıraya alınır.
 
+### Stok ve sipariş tutarı
+
+`stock_positions.available_qty`, o pozisyonda **henüz ayrılmamış** miktardır. `move_reserved_stock` tetikleyicisi rezervasyon eklendiğinde bu miktarı düşer, silindiğinde geri ekler, değiştiğinde eski kaydı geri verip yenisini düşer. Miktar sıfırın altına inecekse tablodaki `CHECK(available_qty >= 0)` işlemi `23514` ile reddeder. Uygulama bu yüzden `available_qty` değerini rezervasyon sırasında **ayrıca düşmemeli**, yoksa stok iki kez azalır. Farklı siparişler aynı pozisyonu isterse `UPDATE` satırı kilitler ve ikinci işlem birincinin bitmesini bekler. Birden çok pozisyon ayıran siparişler rezervasyonları aynı sırayla (satıcı, varyant, depo) eklerse karşılıklı kilitlenme riski azalır.
+
+`orders.total_cents`, kalemlerin `quantity × unit_price_cents` toplamına eşit olmalıdır. Başka tablonun satırlarına baktığı için bu kural `CHECK` ile yazılamaz, `check_order_allocation` içinde işlem sonunda denetlenir. Kupon ve hediye kartı bu tutarı değiştirmez, çünkü modelde `total_cents` kalemlerin toplamı olarak tanımlıdır.
+
+İptal edilen sipariş stok tutmaz. Uygulama `status = 'cancelled'` yazdığı işlemde rezervasyonları da siler, silinen miktar stoğa döner. Rezervasyonlar silinmezse iptal reddedilir.
+
 Eşzamanlı iki bağlantı aynı depodaki son birimi sevk etmeye çalışabilir. Kontrol fonksiyonu siparişin `placed_at` değerini kendisine yazar. Değer aynı kalır ama PostgreSQL yeni satır sürümü oluşturur. Böylece aynı siparişin kontrolleri sıraya girer. `READ COMMITTED` altında ikinci işlem yeni toplamı görür. `REPEATABLE READ` altında çakışan işlem `40001` serileştirme hatası alabilir ve baştan denenmesi gerekir.
 
 ## Doğrulama ve sınırlar
 
-Sipariş miktarıyla eşleşen rezervasyon, depoda gerçekten o kadar ürün bulunduğunu tek başına göstermez. Benzer şekilde bir para iadesinin doğru siparişe bağlı olması, tutarının tahsilatı aşmadığını göstermez. Bu ayrımların örnekleri, çalıştırılan testler ve bilinen dört açık iş kuralı inceleme kaydında yer alıyor. [İnceleme ve test sonuçları](POSTGRESQL_INCELEME.md)
+Bir para iadesinin doğru siparişe bağlı olması, tutarının tahsilatı aşmadığını göstermez. Bu ayrımın örnekleri, çalıştırılan testler ve bilinen üç açık iş kuralı inceleme kaydında yer alıyor. [İnceleme ve test sonuçları](POSTGRESQL_INCELEME.md)

@@ -17,16 +17,26 @@
 - Sevkiyat başlığındaki satıcı veya depo sonradan değiştirildiğinde mevcut satırlar yeniden denetlendi. Reddedilmiş bir iade talebini tekrar etkinleştirmek miktar tavanını aştığında işlem reddedildi.
 - Ayrı bağlantılarla rol değişikliği/alt tür ekleme, sevkiyat/sevkiyat ve iade/iade çakışmaları denendi. Miktar testlerinde `READ COMMITTED` altında kural ihlali, `REPEATABLE READ` altında serileştirme hatası gözlendi. İki bağlantının da sınırı aşarak kaydettiği bir sonuç oluşmadı.
 
-## Doğrudan SQL ile hâlâ kabul edilen dört durum
+## Teslim geri bildirimi (11 Aralık 2026)
+
+Asistan, SQL for Project tesliminde iki eksik yazdı. İkisi de önce eski sürümde yeniden üretildi, sonra kapatıldı.
+
+| Geri bildirim | Eski sürümde kabul edilen örnek | Yapılan değişiklik |
+| --- | --- | --- |
+| Farklı siparişlerin toplam rezervasyonu eldeki stoğu aşabiliyor. | 10 adetlik pozisyondan iki siparişe 8 + 8 adet ayrıldı. | Rezervasyon `available_qty` değerini tetikleyiciyle düşüyor. Stok yetmezse mevcut `CHECK(available_qty >= 0)` işlemi reddediyor. İptal edilen siparişin rezervasyonları silinmek zorunda. |
+| `orders.total_cents` ile kalem toplamı arasında bütünlük kısıtı yok. | 500 kuruşluk siparişe `total_cents = 1` yazıldı. | İşlem sonunda `total_cents` ile `quantity × unit_price_cents` toplamı karşılaştırılıyor. |
+
+İki kural eşzamanlı bağlantılarla da denendi. Aynı stoğu isteyen iki farklı siparişten ikincisi `READ COMMITTED` altında `23514`, `REPEATABLE READ` altında `40001` aldı. Tablo ve anahtar sayıları değişmedi.
+
+## Doğrudan SQL ile hâlâ kabul edilen üç durum
 
 | İş kuralı | İlk bakışta çalışan kontrol | Son incelemede kaydedilen örnek | Eksik kontrol |
 | --- | --- | --- | --- |
 | Para iadesi | Ödeme ve iade talebi aynı siparişe ait. | 100 kuruş tahsilata karşılık, **reddedilmiş** bir talebe 200 kuruş onaylı geri ödeme yazıldı. | Talebin onayı ve başarılı iadelerin toplamının tahsil edilmiş tutarı aşmaması. |
-| Fiziksel stok | Rezerve edilen ürün ve miktar siparişle eşleşiyor. | Kullanılabilir miktarı **0** olan depo pozisyonundan 1 adet ayrıldı. | Rezervasyon ile kullanılabilir stok düşümünün aynı işlemde, yeterli bakiye kontrol edilerek yapılması. SQLite demosu bu düşümü uygulama kodunda yapıyor. |
 | Teslim sonrası iade | Aktif iadelerin toplamı sipariş miktarını aşmıyor. | Durumu `placed` olan, sevkiyat satırı bulunmayan sipariş için 1 adet iade kabul edildi. | İade açılırken teslim durumunun ve iade edilebilir teslim miktarının doğrulanması. |
 | Kupon kullanım sınırı | Aynı sipariş aynı kuponu yalnızca bir kez kullanabiliyor. | `max_uses = 1` olan kupon iki ayrı siparişte kullanıldı. | Siparişler arasındaki toplam kullanımın kupon limitine göre kontrol edilmesi. |
 
-Bu dört gözlem şemanın kurulum sonucundan bağımsızdır. Örneğin stok testinde sipariş miktarıyla rezervasyon toplamı tam eşleşmiştir. Testin gösterdiği eksik, o birimin depo bakiyesinden ayrılabilmesidir. Önceki pgAdmin çiziminde de `stock_reservations.listing_id` ve müşteri alt türünün `role` sütunu görünmüyordu. Güncel fiziksel şema için teslim SQL’iyle oluşturulan veritabanı esas alınır.
+Bu üç gözlem şemanın kurulum sonucundan bağımsızdır. Önceki pgAdmin çiziminde `stock_reservations.listing_id` ve müşteri alt türünün `role` sütunu görünmüyordu. Güncel fiziksel şema için teslim SQL’iyle oluşturulan veritabanı esas alınır.
 
 ## Testleri yeniden çalıştırma
 
@@ -37,7 +47,7 @@ python -m pip install "psycopg[binary]>=3,<4"
 python tests/verify_postgres.py
 ```
 
-Test kendine ait benzersiz bir şema açar, SQL dosyasını burada iki kez çalıştırır, örnek kayıtları ekler ve sonunda bu şemayı kaldırır. Olumlu örnekler ile reddedilmesi gereken işlemler otomatik denetlenir. Son bölümdeki dört bilinen davranış ayrıca raporlanır. İleride bunlardan biri düzeltilirse test o örneğin artık reddedildiğini bildirir. [Doğrulama programı](../tests/verify_postgres.py)
+Test kendine ait benzersiz bir şema açar, SQL dosyasını burada iki kez çalıştırır, örnek kayıtları ekler ve sonunda bu şemayı kaldırır. Olumlu örnekler ile reddedilmesi gereken işlemler otomatik denetlenir. Son bölümdeki üç bilinen davranış ayrıca raporlanır. İleride bunlardan biri düzeltilirse test o örneğin artık reddedildiğini bildirir. [Doğrulama programı](../tests/verify_postgres.py)
 
 
 ## Diyagram sürümleri

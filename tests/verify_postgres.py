@@ -96,6 +96,73 @@ def race(observer, schema, first, second, state, isolation="READ COMMITTED"):
             raise AssertionError(f"Expected {state}, got {result}")
 
 
+def available(conn, warehouse):
+    return conn.execute("SELECT available_qty FROM stock_positions WHERE (seller_id,variant_id,warehouse_id)=(1,1,%s)",
+                        (warehouse,)).fetchone()[0]
+
+
+def order(order_id, quantity, total, warehouse=1):
+    return f"""
+        INSERT INTO orders(order_id,customer_id,address_id,shipping_address_id,status,total_cents)
+        VALUES({order_id},1,1,1,'placed',{total});
+        INSERT INTO order_lines VALUES({order_id},1,1,{quantity},100);
+        INSERT INTO stock_reservations VALUES({order_id},1,1,1,{warehouse},{quantity});
+    """
+
+
+def expect_stock(conn, first, second):
+    found = available(conn, 1), available(conn, 2)
+    if found != (first, second):
+        raise AssertionError(f"Expected available stock {(first, second)}, got {found}")
+
+
+def check_stock(conn, schema):
+    # The fixture reserves 3 + 1 of 10 in warehouse 1 and 2 of 10 in warehouse 2.
+    expect_stock(conn, 6, 8)
+    reject(conn, "UPDATE stock_reservations SET warehouse_id=3 WHERE order_id=2", "23514")
+    reject(conn, order(10, 7, 700), "23514")
+    reject(conn, order(10, 4, 400) + order(11, 4, 400), "23514")
+    expect_stock(conn, 6, 8)
+    with conn.transaction():
+        conn.execute(order(10, 6, 600))
+    expect_stock(conn, 0, 8)
+    with conn.transaction():
+        conn.execute("UPDATE stock_reservations SET warehouse_id=2 WHERE order_id=10")
+    expect_stock(conn, 6, 2)
+    reject(conn, "UPDATE orders SET status='cancelled' WHERE order_id=10", "23514")
+    with conn.transaction():
+        conn.execute("UPDATE orders SET status='cancelled' WHERE order_id=10")
+        conn.execute("DELETE FROM stock_reservations WHERE order_id=10")
+    expect_stock(conn, 6, 8)
+    reject(conn, "UPDATE orders SET status='placed' WHERE order_id=10", "23514")
+    with conn.transaction():
+        conn.execute("CREATE TEMP TABLE saved AS SELECT * FROM stock_reservations")
+        conn.execute("TRUNCATE stock_reservations")
+        expect_stock(conn, 10, 10)
+        conn.execute("INSERT INTO stock_reservations SELECT * FROM saved")
+        conn.execute("DROP TABLE saved")
+    expect_stock(conn, 6, 8)
+    # Two different orders compete for the same 6 units.
+    race(conn, schema, order(20, 4, 400), order(21, 4, 400), "23514")
+    race(conn, schema, order(22, 1, 100), order(23, 1, 100), "40001", "REPEATABLE READ")
+    expect_stock(conn, 1, 8)
+    print("PASS: reservations of all orders stay within stock, also with concurrent orders")
+
+
+def check_totals(conn, schema):
+    reject(conn, "UPDATE orders SET total_cents=1 WHERE order_id=1", "23514")
+    reject(conn, "UPDATE order_lines SET unit_price_cents=90 WHERE order_id=1", "23514")
+    reject(conn, order(30, 2, 199, 2), "23514")
+    reject(conn, "INSERT INTO orders(order_id,customer_id,address_id,shipping_address_id,status,total_cents) "
+                 "VALUES(30,1,1,1,'placed',100)", "23514")
+    with conn.transaction():
+        conn.execute("UPDATE order_lines SET unit_price_cents=90 WHERE order_id=1")
+        conn.execute("UPDATE orders SET total_cents=450 WHERE order_id=1")
+    race(conn, schema, "UPDATE orders SET total_cents=450 WHERE order_id=1",
+         "UPDATE order_lines SET unit_price_cents=100 WHERE order_id=1", "23514")
+    print("PASS: order totals equal their lines")
+
+
 def check_rules(conn, schema):
     reject(conn, "UPDATE stock_reservations SET seller_id=2 WHERE order_id=1 AND warehouse_id=1", "23503")
     reject(conn, "UPDATE stock_reservations SET variant_id=2 WHERE order_id=1 AND warehouse_id=1", "23503")
@@ -121,9 +188,6 @@ def check_rules(conn, schema):
 
 def observations(conn):
     probes = {
-        "Reservation from an empty warehouse": """
-            UPDATE stock_reservations SET warehouse_id=3 WHERE order_id=2;
-        """,
         "Return before shipment": """
             INSERT INTO return_requests(return_id,order_id,reason,status) VALUES(3,2,'Early','requested');
             INSERT INTO return_lines VALUES(3,2,1,1);
@@ -179,6 +243,8 @@ def main():
                     conn.execute(FIXTURE)
                 print("PASS: two installations, 79 tables, 79 primary keys, 117 foreign keys, split 3+2")
                 check_rules(conn, schema)
+                check_stock(conn, schema)
+                check_totals(conn, schema)
                 observations(conn)
         finally:
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
