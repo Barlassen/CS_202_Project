@@ -3,11 +3,7 @@ package marketlab.ui;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -16,10 +12,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
-import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
-import javax.swing.table.AbstractTableModel;
 import marketlab.db.Db;
 import marketlab.db.Installer;
 import marketlab.db.Settings;
@@ -46,8 +39,8 @@ public final class LoginFrame extends JFrame {
     private final JButton connect = new JButton("Connect");
     private final JButton setUp = new JButton("Set up database");
 
-    private final AccountTable accountRows = new AccountTable();
-    private final JTable accountTable = new JTable(accountRows);
+    private final Grid<Account> accountTable = new Grid<>(Account::id)
+            .text("Name", 200, Account::fullName).text("Account type", 120, a -> a.role().toString()).text("Email", 220, Account::email);
     private final JButton open = new JButton("Open");
     private final JButton newAccount = new JButton("New account");
 
@@ -80,7 +73,7 @@ public final class LoginFrame extends JFrame {
         Ui.Form form = new Ui.Form();
         form.addWide(Ui.title("Connect to PostgreSQL"));
         form.add("Server", host).add("Port", port).add("Database", database).add("User", user).add("Password", password);
-        form.addWide(buttons(setUp, connect));
+        form.addWide(Ui.buttons(setUp, connect));
         form.addWide(new JLabel("First time here? \"Set up database\" creates the tables and the sample data."));
 
         JPanel panel = new JPanel(new BorderLayout());
@@ -167,19 +160,7 @@ public final class LoginFrame extends JFrame {
     // Accounts
 
     private JPanel accountsPanel() {
-        accountTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        accountTable.setAutoCreateRowSorter(true);
-        accountTable.setFillsViewportHeight(true);
-        Ui.noHtml(accountTable.getDefaultRenderer(Object.class));
-        accountTable.setRowHeight(accountTable.getFontMetrics(accountTable.getFont()).getHeight() + 8);
-        accountTable.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
-                    openSelected();
-                }
-            }
-        });
+        accountTable.onDoubleClick(account -> openSelected());
         open.addActionListener(e -> openSelected());
         newAccount.addActionListener(e -> register());
         JButton back = new JButton("Back");
@@ -196,14 +177,14 @@ public final class LoginFrame extends JFrame {
         panel.setBorder(Ui.padding(24));
         panel.add(top, BorderLayout.NORTH);
         panel.add(new JScrollPane(accountTable), BorderLayout.CENTER);
-        panel.add(buttons(back, newAccount, open), BorderLayout.SOUTH);
+        panel.add(Ui.buttons(back, newAccount, open), BorderLayout.SOUTH);
         return panel;
     }
 
     private void showAccounts() {
         Ui.run(this, open, () -> new AccountService(db).all(), accounts -> {
-            accountRows.show(accounts);
-            if (!accounts.isEmpty()) {
+            accountTable.show(accounts);
+            if (accountTable.selected() == null && !accounts.isEmpty()) {
                 accountTable.setRowSelectionInterval(0, 0);
             }
             cards.show(content, ACCOUNTS);
@@ -213,12 +194,12 @@ public final class LoginFrame extends JFrame {
     }
 
     private void openSelected() {
-        int row = accountTable.getSelectedRow();
-        if (row < 0) {
+        Account account = accountTable.selected();
+        if (account == null) {
             Ui.showError(this, new UserException("Choose an account from the list."));
             return;
         }
-        openMain(accountRows.at(accountTable.convertRowIndexToModel(row)));
+        openMain(account);
     }
 
     private void openMain(Account account) {
@@ -236,53 +217,5 @@ public final class LoginFrame extends JFrame {
         Ui.run(this, newAccount, () -> new Choices(accounts.departments(), accounts.freeVehicles()), choices ->
                 new RegisterDialog(this, accounts, choices.departments(), choices.vehicles(), this::openMain)
                         .setVisible(true));
-    }
-
-    private static JPanel buttons(JButton... buttons) {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.TRAILING, Ui.GAP, 0));
-        for (JButton button : buttons) {
-            panel.add(button);
-        }
-        return panel;
-    }
-
-    private static final class AccountTable extends AbstractTableModel {
-        private static final long serialVersionUID = 1L;
-        private static final String[] COLUMNS = {"Name", "Account type", "Email"};
-        private transient List<Account> accounts = new ArrayList<>();
-
-        void show(List<Account> rows) {
-            accounts = rows;
-            fireTableDataChanged();
-        }
-
-        Account at(int row) {
-            return accounts.get(row);
-        }
-
-        @Override
-        public int getRowCount() {
-            return accounts.size();
-        }
-
-        @Override
-        public int getColumnCount() {
-            return COLUMNS.length;
-        }
-
-        @Override
-        public String getColumnName(int column) {
-            return COLUMNS[column];
-        }
-
-        @Override
-        public Object getValueAt(int row, int column) {
-            Account a = accounts.get(row);
-            return switch (column) {
-                case 0 -> a.fullName();
-                case 1 -> a.role().toString();
-                default -> a.email();
-            };
-        }
     }
 }

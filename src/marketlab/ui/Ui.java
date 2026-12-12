@@ -2,11 +2,14 @@ package marketlab.ui;
 
 import java.awt.Component;
 import java.awt.Cursor;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Window;
+import java.text.ParseException;
+import java.time.LocalDateTime;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
@@ -16,10 +19,15 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JSpinner;
+import javax.swing.JTextArea;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.UIManager;
 import javax.swing.border.Border;
 import marketlab.db.DbErrors;
+import marketlab.db.UserException;
 
 /** Small helpers shared by the screens. */
 final class Ui {
@@ -83,13 +91,12 @@ final class Ui {
     }
 
     static JLabel title(String text) {
-        JLabel label = new JLabel(text);
+        JLabel label = plain(text);
         label.setFont(label.getFont().deriveFont(Font.BOLD, label.getFont().getSize2D() * 1.5f));
-        // A name typed by a user must not be read as HTML.
-        label.putClientProperty("html.disable", Boolean.TRUE);
         return label;
     }
 
+    /** A name typed by a user must not be read as HTML. */
     static JLabel plain(String text) {
         JLabel label = new JLabel();
         label.putClientProperty("html.disable", Boolean.TRUE);
@@ -102,6 +109,49 @@ final class Ui {
         if (renderer instanceof JComponent c) {
             c.putClientProperty("html.disable", Boolean.TRUE);
         }
+    }
+
+    static JPanel buttons(Component... components) {
+        return row(FlowLayout.TRAILING, components);
+    }
+
+    static JPanel row(int alignment, Component... components) {
+        JPanel panel = new JPanel(new FlowLayout(alignment, GAP, 0));
+        for (Component component : components) {
+            panel.add(component);
+        }
+        return panel;
+    }
+
+    /** Text to read, which wraps and can be selected and copied. */
+    static JTextArea text(String text) {
+        JTextArea area = new JTextArea(text);
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setOpaque(false);
+        area.setFont(UIManager.getFont("Label.font"));
+        return area;
+    }
+
+    static JSpinner quantity() {
+        JSpinner spinner = new JSpinner(new SpinnerNumberModel(1, 1, 9999, 1));
+        spinner.getAccessibleContext().setAccessibleName("Quantity");
+        return spinner;
+    }
+
+    /** Includes a number that was typed but not confirmed with Enter. */
+    static int value(JSpinner spinner) {
+        try {
+            spinner.commitEdit();
+        } catch (ParseException e) {
+            throw new UserException("Enter a quantity between 1 and 9999.");
+        }
+        return (Integer) spinner.getValue();
+    }
+
+    static String date(LocalDateTime at) {
+        return at.toLocalDate().toString();
     }
 
     static Window windowOf(Component component) {

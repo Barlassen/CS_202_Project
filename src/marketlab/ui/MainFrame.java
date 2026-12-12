@@ -20,6 +20,8 @@ import marketlab.crud.Definitions;
 import marketlab.db.Db;
 import marketlab.service.Account;
 import marketlab.service.AccountService;
+import marketlab.service.CartService;
+import marketlab.service.CatalogService;
 
 /** The main window: a menu on the left that depends on the account's role, and the open screen. */
 final class MainFrame extends JFrame {
@@ -73,8 +75,9 @@ final class MainFrame extends JFrame {
         menu.put("Home", () -> new HomeScreen(new AccountService(db), account));
         switch (account.role()) {
             case CUSTOMER -> {
-                pending("Catalog", "B1");
-                pending("Cart", "B1");
+                CartService cart = new CartService(db);
+                menu.put("Catalog", () -> new CatalogScreen(new CatalogService(db), cart, account, () -> choose("Cart")));
+                menu.put("Cart", () -> new CartScreen(cart, account, () -> choose("Catalog")));
                 pending("My orders", "B3");
                 pending("Gift cards", "B5");
                 pending("My account", "C6");
@@ -104,6 +107,11 @@ final class MainFrame extends JFrame {
 
     private void pending(String title, String step) {
         menu.put(title, () -> new PendingScreen(title, step));
+    }
+
+    /** Opens another screen from a button inside a screen. */
+    private void choose(String title) {
+        menuList.setSelectedValue(title, true);
     }
 
     private void open(String title) {

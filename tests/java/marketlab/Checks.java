@@ -31,6 +31,7 @@ public final class Checks {
         try {
             AccountChecks.run(db);
             marketlab.crud.CrudChecks.run(db);
+            ShoppingChecks.run(db);
             System.out.println("All checks passed.");
         } finally {
             dropDatabase(settings);
