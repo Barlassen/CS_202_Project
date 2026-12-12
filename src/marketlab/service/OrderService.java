@@ -169,9 +169,7 @@ public final class OrderService {
 
     private static void returnMoney(Connection c, int orderId) throws SQLException {
         Rows.update(c, "DELETE FROM coupon_redemptions WHERE order_id = ?", orderId);
-        Rows.update(c, """
-                UPDATE gift_cards g SET balance_cents = g.balance_cents + u.amount_cents
-                FROM gift_card_uses u WHERE u.gift_card_id = g.gift_card_id AND u.order_id = ?""", orderId);
+        // The gift_card_balance trigger gives the amounts back to the cards.
         Rows.update(c, "DELETE FROM gift_card_uses WHERE order_id = ?", orderId);
         Rows.update(c, "UPDATE payment_transactions SET status = 'voided' WHERE order_id = ? AND kind = 'capture'", orderId);
         Rows.update(c, "UPDATE payments SET status = 'voided' WHERE order_id = ?", orderId);

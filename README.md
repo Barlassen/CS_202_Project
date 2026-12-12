@@ -12,7 +12,7 @@ Work in progress. These parts work: sign-in, database setup, the role-based menu
 
 1. Install a JDK (17 or newer) and PostgreSQL (tested with version 18), and make sure the PostgreSQL server is running.
 2. Start `run.bat` on Windows or `sh run.sh` on macOS and Linux. It compiles `src/` and opens the application.
-3. Enter the PostgreSQL password and choose **Set up database**. This creates the `marketlab` database from `marketlab_postgres.sql` and `seed.sql`.
+3. Enter the PostgreSQL password and choose **Set up database**. This creates the `marketlab` database from `marketlab_postgres.sql` and `seed.sql`. Run it again after an update that changes these files; it deletes your own records and restores the sample data.
 4. Choose a sample account, or create a new customer, staff or courier account.
 
 The connection defaults are in `db.properties`; the password is never saved. The PostgreSQL JDBC driver is in `lib/`. The code has four packages: `ui` (Swing, no SQL), `service` (SQL and business rules), `crud` (the shared list and form; [Definitions](src/marketlab/crud/Definitions.java) describes the tables) and `db` (connections, transactions, error messages).

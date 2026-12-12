@@ -21,7 +21,7 @@ INSERT INTO cities(city_id,country_code,name) VALUES(1,'TR','Istanbul');
 INSERT INTO addresses(address_id,account_id,city_id,label,street,postal_code)
 VALUES(1,1,1,'Home','Street','34000');
 INSERT INTO orders(order_id,customer_id,address_id,shipping_address_id,status,total_cents)
-VALUES(1,1,1,1,'placed',500), (2,1,1,1,'placed',100);
+VALUES(1,1,1,1,'delivered',500), (2,1,1,1,'placed',100);
 INSERT INTO commission_plans(plan_id,name,rate_percent) VALUES(1,'Standard',2);
 INSERT INTO seller_organizations(seller_id,name,owner_account_id,plan_id)
 VALUES(1,'Seller A',2,1), (2,'Seller B',2,1);
@@ -186,41 +186,93 @@ def check_rules(conn, schema):
     print("PASS: allocation, shipment, return and concurrent writes")
 
 
-def observations(conn):
-    probes = {
-        "Return before shipment": """
-            INSERT INTO return_requests(return_id,order_id,reason,status) VALUES(3,2,'Early','requested');
-            INSERT INTO return_lines VALUES(3,2,1,1);
-        """,
-        "200-cent refund on a rejected return after a 100-cent capture": """
-            UPDATE orders SET status='delivered' WHERE order_id=2;
-            INSERT INTO return_requests(return_id,order_id,reason,status) VALUES(3,2,'Closed','rejected');
-            INSERT INTO return_lines VALUES(3,2,1,1);
-            INSERT INTO payment_methods(payment_method_id,customer_id,method_type,masked_number)
-            VALUES(1,1,'card','1234');
-            INSERT INTO payments(payment_id,order_id,payment_method_id,customer_id,status,amount_cents)
-            VALUES(1,2,1,1,'approved',100);
-            INSERT INTO payment_transactions(payment_id,order_id,kind,status,amount_cents)
-            VALUES(1,2,'capture','approved',100);
-            INSERT INTO payment_transactions(payment_id,order_id,return_id,kind,status,amount_cents)
-            VALUES(1,2,3,'refund','approved',200);
-        """,
-        "Two orders redeem a single-use coupon": """
-            INSERT INTO promotions(promotion_id,seller_id,name,starts_at,ends_at,discount_percent)
-            VALUES(1,1,'Promo',CURRENT_TIMESTAMP-INTERVAL '1 day',CURRENT_TIMESTAMP+INTERVAL '1 day',5);
-            INSERT INTO coupons(coupon_id,promotion_id,code,max_uses) VALUES(1,1,'ONE',1);
-            INSERT INTO coupon_redemptions(coupon_id,order_id) VALUES(1,1),(1,2);
-        """,
-    }
-    for name, statement in probes.items():
-        try:
-            with conn.transaction(force_rollback=True):
-                conn.execute(statement)
-                conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
-        except psycopg.IntegrityError as error:
-            print(f"REJECTED ({error.sqlstate}): {name}")
-        else:
-            print(f"ACCEPTED: {name}")
+def both(conn, schema, first, second, undo):
+    """Two connections compete; the second one must be rejected at both isolation levels."""
+    for isolation, expected in (("READ COMMITTED", "23514"), ("REPEATABLE READ", "40001")):
+        race(conn, schema, first, second, expected, isolation)
+        conn.execute(undo)
+
+
+def refund(return_id, amount):
+    return f"""INSERT INTO payment_transactions(payment_id,order_id,return_id,kind,status,amount_cents)
+               VALUES(1,1,{return_id},'refund','approved',{amount});"""
+
+
+def check_returns_and_refunds(conn, schema):
+    for status in ("requested", "approved", "rejected"):
+        reject(conn, f"INSERT INTO return_requests(return_id,order_id,reason,status) VALUES(3,2,'Early','{status}')", "23514")
+    reject(conn, "UPDATE orders SET status='shipped' WHERE order_id=1", "23514")
+    race(conn, schema, "UPDATE orders SET status='delivered' WHERE order_id=2",
+         "INSERT INTO return_requests(return_id,order_id,reason,status) VALUES(3,2,'Delivered','requested')", "committed")
+    with conn.transaction():
+        conn.execute("DELETE FROM return_requests WHERE return_id=3")
+        conn.execute("UPDATE orders SET status='placed' WHERE order_id=2")
+
+    # Order 1 totals 450 and is paid in full.
+    conn.execute("""
+        INSERT INTO payment_methods(payment_method_id,customer_id,method_type,masked_number) VALUES(1,1,'card','1234');
+        INSERT INTO payments(payment_id,order_id,payment_method_id,customer_id,status,amount_cents) VALUES(1,1,1,1,'paid',450);
+        INSERT INTO payment_transactions(payment_id,order_id,kind,status,amount_cents) VALUES(1,1,'capture','approved',450)
+    """)
+    reject(conn, refund(1, 100), "23514")
+    conn.execute("UPDATE return_requests SET status='approved' WHERE order_id=1")
+    reject(conn, refund(1, 451), "23514")
+    reject(conn, refund(1, 300) + refund(2, 151), "23514")
+    reject(conn, "INSERT INTO payment_transactions(payment_id,order_id,kind,status,amount_cents) VALUES(1,1,'capture','done',1)", "23514")
+    both(conn, schema, refund(1, 300), refund(2, 151), "DELETE FROM payment_transactions WHERE kind='refund'")
+    with conn.transaction():
+        conn.execute(refund(1, 300) + refund(2, 150))
+    reject(conn, "UPDATE return_requests SET status='rejected' WHERE return_id=1", "23514")
+    reject(conn, "UPDATE payment_transactions SET status='voided' WHERE kind='capture'", "23514")
+    reject(conn, "DELETE FROM payment_transactions WHERE kind='capture'", "23514")
+    print("PASS: returns only after delivery, refunds only for approved returns and within the payment")
+
+
+def check_coupons(conn, schema):
+    conn.execute("""
+        INSERT INTO promotions(promotion_id,seller_id,name,starts_at,ends_at,discount_percent) VALUES
+          (1,1,'Now',CURRENT_TIMESTAMP-INTERVAL '1 day',CURRENT_TIMESTAMP+INTERVAL '1 day',5),
+          (2,1,'Over',CURRENT_TIMESTAMP-INTERVAL '2 days',CURRENT_TIMESTAMP-INTERVAL '1 day',5),
+          (3,1,'Later',CURRENT_TIMESTAMP+INTERVAL '1 day',CURRENT_TIMESTAMP+INTERVAL '2 days',5);
+        INSERT INTO coupons(coupon_id,promotion_id,code,max_uses) VALUES(1,1,'ONE',1),(2,2,'OVER',9),(3,3,'LATER',9),(4,1,'TWO',2)
+    """)
+    redeem = "INSERT INTO coupon_redemptions(coupon_id,order_id) VALUES({},{})".format
+    reject(conn, redeem(2, 1), "23514")
+    reject(conn, redeem(3, 1), "23514")
+    reject(conn, redeem(99, 1), "23503")
+    reject(conn, redeem(1, 1) + ";" + redeem(1, 2), "23514")
+    both(conn, schema, redeem(1, 1), redeem(1, 2), "DELETE FROM coupon_redemptions")
+    conn.execute(redeem(1, 1))
+    conn.execute("DELETE FROM coupon_redemptions")
+    conn.execute(redeem(1, 2))
+    conn.execute(redeem(4, 1))
+    conn.execute(redeem(4, 2))
+    reject(conn, "UPDATE coupon_redemptions SET coupon_id=1 WHERE coupon_id=4 AND order_id=1", "23514")
+    reject(conn, "UPDATE coupons SET max_uses=1 WHERE coupon_id=4", "23514")
+    conn.execute("UPDATE coupons SET max_uses=3 WHERE coupon_id=4")
+    print("PASS: coupons stay within their limit and period, also with concurrent orders")
+
+
+def check_gift_cards(conn, schema):
+    def balance(expected):
+        found = conn.execute("SELECT balance_cents FROM gift_cards WHERE gift_card_id=1").fetchone()[0]
+        if found != expected:
+            raise AssertionError(f"Expected balance {expected}, got {found}")
+
+    conn.execute("INSERT INTO gift_cards(gift_card_id,buyer_customer_id,code,initial_cents,balance_cents) VALUES(1,1,'G',100,100)")
+    reject(conn, "INSERT INTO gift_cards(gift_card_id,buyer_customer_id,code,initial_cents,balance_cents) VALUES(2,1,'H',100,101)", "23514")
+    reject(conn, "INSERT INTO gift_card_uses VALUES(1,1,101)", "23514")
+    both(conn, schema, "INSERT INTO gift_card_uses VALUES(1,1,60)", "INSERT INTO gift_card_uses VALUES(1,2,41)", "DELETE FROM gift_card_uses")
+    balance(100)
+    conn.execute("INSERT INTO gift_card_uses VALUES(1,1,60),(1,2,40)")
+    balance(0)
+    conn.execute("UPDATE gift_card_uses SET amount_cents=30 WHERE order_id=1")
+    balance(30)
+    conn.execute("DELETE FROM gift_card_uses WHERE order_id=2")
+    balance(70)
+    conn.execute("TRUNCATE gift_card_uses")
+    balance(100)
+    print("PASS: gift card uses stay within the balance, also with concurrent orders")
 
 
 def main():
@@ -245,7 +297,9 @@ def main():
                 check_rules(conn, schema)
                 check_stock(conn, schema)
                 check_totals(conn, schema)
-                observations(conn)
+                check_returns_and_refunds(conn, schema)
+                check_coupons(conn, schema)
+                check_gift_cards(conn, schema)
         finally:
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 

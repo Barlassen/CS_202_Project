@@ -80,6 +80,23 @@ Bir satıcının aynı varyantından **5 adet** sipariş edildiğini düşün. K
 
 Eşzamanlı iki bağlantı aynı depodaki son birimi sevk etmeye çalışabilir. Kontrol fonksiyonu siparişin `placed_at` değerini kendisine yazar. Değer aynı kalır ama PostgreSQL yeni satır sürümü oluşturur. Böylece aynı siparişin kontrolleri sıraya girer. `READ COMMITTED` altında ikinci işlem yeni toplamı görür. `REPEATABLE READ` altında çakışan işlem `40001` serileştirme hatası alabilir ve baştan denenmesi gerekir.
 
+### İade, para iadesi, kupon ve hediye kartı
+
+| Kontrol | Kabul edilen örnek | Hata veren örnek |
+| --- | --- | --- |
+| İade zamanı | `delivered` durumundaki siparişe iade talebi | `placed`, `shipped` veya `cancelled` siparişe iade talebi |
+| Para iadesinin dayanağı | Onaylanmış talebe geri ödeme | Bekleyen veya reddedilmiş talebe onaylı geri ödeme |
+| Para iadesinin tutarı | 450 kuruş tahsilattan 300 + 150 kuruş geri ödeme | Aynı tahsilattan 300 + 151 kuruş geri ödeme |
+| Kupon limiti | `max_uses = 1` olan kuponu tek siparişte kullanma | Aynı kuponu ikinci siparişte kullanma |
+| Kupon süresi | Promosyon tarihleri içinde kullanma | Başlamadan veya bittikten sonra kullanma |
+| Hediye kartı | 100 kuruşluk kartı 60 + 40 kuruş olarak kullanma | Aynı kartı 60 + 41 kuruş olarak kullanma |
+
+İlk üç kural siparişe aittir, bu yüzden `check_order_allocation` içinde işlem sonunda denetlenir. Para iadesinde yalnızca `approved` durumundaki hareketler toplanır.
+
+`check_coupon_use`, kuponun kendi satırını değiştirmeden günceller ve böylece kilitler. Aynı kuponu isteyen ikinci sipariş birincinin bitmesini bekler, sonra kullanımları yeniden sayar. Süre kontrolünde `redeemed_at` değeri promosyonun tarihleriyle karşılaştırılır.
+
+`gift_cards.balance_cents` kartta **kalan** tutardır. `move_gift_card_balance` tetikleyicisi kullanım eklendiğinde bakiyeyi düşer, silindiğinde geri ekler. Uygulama bakiyeyi **ayrıca düşmemeli**, yoksa tutar iki kez azalır. Bakiye sıfırın altına inecekse `CHECK(balance_cents >= 0)` işlemi reddeder.
+
 ## Doğrulama ve sınırlar
 
-Bir para iadesinin doğru siparişe bağlı olması, tutarının tahsilatı aşmadığını göstermez. Bu ayrımın örnekleri, çalıştırılan testler ve bilinen üç açık iş kuralı inceleme kaydında yer alıyor. [İnceleme ve test sonuçları](POSTGRESQL_INCELEME.md)
+Çalıştırılan testler, bulunan eksikler ve nasıl kapatıldıkları inceleme kaydında yer alıyor. Şema, `delivered` yazılan siparişin bütün kalemlerinin gerçekten sevk edildiğini denetlemez. Bunu uygulama sağlar. [İnceleme ve test sonuçları](POSTGRESQL_INCELEME.md)

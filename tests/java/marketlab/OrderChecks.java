@@ -228,7 +228,10 @@ final class OrderChecks {
         int id = checkout.place(CAN, new Checkout.Request(4, 4, null, 3, form.price().payCents())).orderId();
         check(!stockOnly(db).equals(stock) && count(db, "stock_reservations WHERE order_id = " + id) >= 3, "the order holds stock in several places");
         change(db, "INSERT INTO gift_card_uses VALUES (2, " + id + ", 20000)");
-        change(db, "UPDATE gift_cards SET balance_cents = 5000 WHERE gift_card_id = 2");
+        check(text(db, "SELECT balance_cents FROM gift_cards WHERE gift_card_id = 2").equals("5000"), "using a gift card lowers its balance");
+        message(() -> change(db, "INSERT INTO gift_card_uses VALUES (2, 1, 5001)"), "The balance of this gift card is too low.");
+        message(() -> change(db, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (3, " + id + ")"), "Coupon LASTONE can only be used 1 time(s)");
+        message(() -> change(db, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (4, " + id + ")"), "Coupon AUTUMN20 is only valid from");
         change(db, "INSERT INTO coupon_redemptions(coupon_id, order_id) VALUES (2, " + id + ")");
         int coupons = count(db, "coupon_redemptions");
         orders.cancel(CAN, id);

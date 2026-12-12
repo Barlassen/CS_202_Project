@@ -134,8 +134,9 @@ INSERT INTO coupons(coupon_id, promotion_id, code, max_uses) VALUES
   (2,2,'CAMPUS15',50),
   (3,1,'LASTONE',1),      -- already used by order 4
   (4,3,'AUTUMN20',100);   -- its promotion has ended
+-- The use of GIFT-1001 in order 3 reduces its balance (trigger).
 INSERT INTO gift_cards(gift_card_id, buyer_customer_id, code, initial_cents, balance_cents) VALUES
-  (1,1,'GIFT-1001',100000,50000), (2,5,'GIFT-1002',25000,25000);
+  (1,1,'GIFT-1001',100000,100000), (2,5,'GIFT-1002',25000,25000);
 
 -- Warehouses and stock
 INSERT INTO warehouses(warehouse_id, name, city_id) VALUES

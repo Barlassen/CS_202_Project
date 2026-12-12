@@ -28,15 +28,20 @@ Asistan, SQL for Project tesliminde iki eksik yazdı. İkisi de önce eski sür�
 
 İki kural eşzamanlı bağlantılarla da denendi. Aynı stoğu isteyen iki farklı siparişten ikincisi `READ COMMITTED` altında `23514`, `REPEATABLE READ` altında `40001` aldı. Tablo ve anahtar sayıları değişmedi.
 
-## Doğrudan SQL ile hâlâ kabul edilen üç durum
+## Kapatılan iş kuralları (13 Aralık 2026)
 
-| İş kuralı | İlk bakışta çalışan kontrol | Son incelemede kaydedilen örnek | Eksik kontrol |
-| --- | --- | --- | --- |
-| Para iadesi | Ödeme ve iade talebi aynı siparişe ait. | 100 kuruş tahsilata karşılık, **reddedilmiş** bir talebe 200 kuruş onaylı geri ödeme yazıldı. | Talebin onayı ve başarılı iadelerin toplamının tahsil edilmiş tutarı aşmaması. |
-| Teslim sonrası iade | Aktif iadelerin toplamı sipariş miktarını aşmıyor. | Durumu `placed` olan, sevkiyat satırı bulunmayan sipariş için 1 adet iade kabul edildi. | İade açılırken teslim durumunun ve iade edilebilir teslim miktarının doğrulanması. |
-| Kupon kullanım sınırı | Aynı sipariş aynı kuponu yalnızca bir kez kullanabiliyor. | `max_uses = 1` olan kupon iki ayrı siparişte kullanıldı. | Siparişler arasındaki toplam kullanımın kupon limitine göre kontrol edilmesi. |
+21 Kasım incelemesinde üç durumun doğrudan SQL ile kabul edildiği not edilmişti. Üçü de kapatıldı, hediye kartı bakiyesi de aynı düzene alındı.
 
-Bu üç gözlem şemanın kurulum sonucundan bağımsızdır. Önceki pgAdmin çiziminde `stock_reservations.listing_id` ve müşteri alt türünün `role` sütunu görünmüyordu. Güncel fiziksel şema için teslim SQL’iyle oluşturulan veritabanı esas alınır.
+| İş kuralı | Eski sürümde kabul edilen örnek | Yapılan değişiklik |
+| --- | --- | --- |
+| Para iadesi | 100 kuruş tahsilata karşılık, **reddedilmiş** bir talebe 200 kuruş onaylı geri ödeme yazıldı. | Geri ödeme için talebin onaylanmış olması gerekiyor. Bir ödemenin onaylı geri ödemeleri, tahsil edilen tutarı aşamıyor. |
+| Teslim sonrası iade | Durumu `placed` olan sipariş için iade kabul edildi. | İade talebi yalnızca `delivered` durumundaki siparişe açılıyor. |
+| Kupon kullanımı | `max_uses = 1` olan kupon iki ayrı siparişte kullanıldı. | Kullanım sayısı limitle, kullanım zamanı promosyon tarihleriyle karşılaştırılıyor. |
+| Hediye kartı | Bakiyesinden fazla tutar kullanım olarak yazılabiliyordu. | Kullanım, bakiyeyi tetikleyiciyle düşüyor. Bakiye yetmezse işlem reddediliyor. |
+
+Kupon, hediye kartı ve para iadesi iki ayrı bağlantıyla da denendi. İkinci işlem `READ COMMITTED` altında `23514`, `REPEATABLE READ` altında `40001` aldı. Yeni kurallar tek tek kaldırıldığında testin hata verdiği de görüldü. Tablo, sütun ve anahtar sayıları değişmedi.
+
+Önceki pgAdmin çiziminde `stock_reservations.listing_id` ve müşteri alt türünün `role` sütunu görünmüyordu. Güncel fiziksel şema için teslim SQL’iyle oluşturulan veritabanı esas alınır.
 
 ## Testleri yeniden çalıştırma
 
@@ -47,7 +52,7 @@ python -m pip install "psycopg[binary]>=3,<4"
 python tests/verify_postgres.py
 ```
 
-Test kendine ait benzersiz bir şema açar, SQL dosyasını burada iki kez çalıştırır, örnek kayıtları ekler ve sonunda bu şemayı kaldırır. Olumlu örnekler ile reddedilmesi gereken işlemler otomatik denetlenir. Son bölümdeki üç bilinen davranış ayrıca raporlanır. İleride bunlardan biri düzeltilirse test o örneğin artık reddedildiğini bildirir. [Doğrulama programı](../tests/verify_postgres.py)
+Test kendine ait benzersiz bir şema açar, SQL dosyasını burada iki kez çalıştırır, örnek kayıtları ekler ve sonunda bu şemayı kaldırır. Olumlu örnekler ile reddedilmesi gereken işlemler otomatik denetlenir. [Doğrulama programı](../tests/verify_postgres.py)
 
 
 ## Diyagram sürümleri
