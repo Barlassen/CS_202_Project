@@ -33,6 +33,20 @@ public final class DbErrors {
         return e instanceof SQLException s && "3D000".equals(s.getSQLState());
     }
 
+    public static boolean isDuplicate(SQLException e) {
+        return "23505".equals(e.getSQLState());
+    }
+
+    public static boolean isForeignKeyViolation(SQLException e) {
+        return "23503".equals(e.getSQLState());
+    }
+
+    /** The table whose constraint failed. For a foreign key that is the table with the reference. */
+    public static String table(SQLException e) {
+        ServerErrorMessage server = e instanceof PSQLException p ? p.getServerErrorMessage() : null;
+        return server == null || server.getTable() == null ? "other records" : server.getTable();
+    }
+
     public static String message(Throwable error) {
         Throwable e = error instanceof ExecutionException && error.getCause() != null ? error.getCause() : error;
         if (e instanceof UserException) {
@@ -63,7 +77,7 @@ public final class DbErrors {
             case "42501" -> "This PostgreSQL user doesn't have permission to do that.";
             case "40001", "40P01" -> "Someone else changed the same records. Try again.";
             case "23505" -> "A record with the same value already exists.";
-            case "23503" -> "This record is linked to other records, so the change isn't possible.";
+            case "23503" -> "A linked record no longer exists or is still in use, so the change isn't possible.";
             case "23502" -> "A required value is missing.";
             // Our own triggers explain the problem in their message; a plain CHECK only has a name.
             case "23514" -> constraint == null ? detail : "That value isn't allowed (" + constraint + ").";

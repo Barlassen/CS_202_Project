@@ -36,24 +36,24 @@ public final class AccountService {
         });
     }
 
-    public List<Option> departments() throws SQLException {
+    public List<Option<Integer>> departments() throws SQLException {
         return options("SELECT department_id, name FROM departments ORDER BY name");
     }
 
     /** Vehicles that no courier uses yet. */
-    public List<Option> freeVehicles() throws SQLException {
+    public List<Option<Integer>> freeVehicles() throws SQLException {
         return options("""
                 SELECT v.vehicle_id, v.fleet_code || ' (' || v.vehicle_type || ')'
                 FROM vehicles v LEFT JOIN couriers c USING (vehicle_id)
                 WHERE c.account_id IS NULL ORDER BY v.fleet_code""");
     }
 
-    private List<Option> options(String sql) throws SQLException {
+    private List<Option<Integer>> options(String sql) throws SQLException {
         return db.read(c -> {
             try (PreparedStatement s = c.prepareStatement(sql); ResultSet r = s.executeQuery()) {
-                List<Option> options = new ArrayList<>();
+                List<Option<Integer>> options = new ArrayList<>();
                 while (r.next()) {
-                    options.add(new Option(r.getInt(1), r.getString(2)));
+                    options.add(new Option<>(r.getInt(1), r.getString(2)));
                 }
                 return options;
             }

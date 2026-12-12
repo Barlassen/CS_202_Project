@@ -1,0 +1,43 @@
+package marketlab.crud;
+
+import static marketlab.crud.FieldDef.of;
+import static marketlab.crud.FieldDef.reference;
+import static marketlab.crud.FieldDef.text;
+
+import java.util.List;
+
+/** The form screens. */
+public final class Definitions {
+
+    private Definitions() {
+    }
+
+    public static List<TableDef> locationsAndTax() {
+        return List.of(
+                TableDef.of("countries", "Countries", "country", List.of("country_code"),
+                                text("country_code", "Code").upperCase().matching("[A-Z]{2}", "Enter two letters, like TR."),
+                                text("name", "Name"))
+                        .orderBy("name").duplicate("A country with that code or name already exists."),
+                TableDef.of("cities", "Cities", "city", List.of("city_id"),
+                                country(), text("name", "Name"))
+                        .orderBy("name_country_code, name").duplicate("This country already has a city with that name."),
+                TableDef.of("delivery_zones", "Delivery zones", "delivery zone", List.of("delivery_zone_id"),
+                                city(), text("name", "Name"))
+                        .orderBy("name_city_id, name").duplicate("This city already has a delivery zone with that name."),
+                TableDef.of("pickup_points", "Pickup points", "pickup point", List.of("pickup_point_id"),
+                                city(), text("name", "Name"), text("opening_hours", "Opening hours"))
+                        .orderBy("name_city_id, name"),
+                TableDef.of("tax_rates", "Tax rates", "tax rate", List.of("tax_rate_id"),
+                                country(), text("name", "Name"),
+                                of(FieldType.DECIMAL, "rate_percent", "Rate (%)").between(0, 100))
+                        .orderBy("name_country_code, name").duplicate("This country already has a tax rate with that name."));
+    }
+
+    private static FieldDef country() {
+        return reference("country_code", "Country", "countries", "country_code", "r.name");
+    }
+
+    private static FieldDef city() {
+        return reference("city_id", "City", "cities", "city_id", "r.name || ' (' || r.country_code || ')'");
+    }
+}

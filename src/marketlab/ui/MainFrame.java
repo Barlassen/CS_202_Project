@@ -15,6 +15,8 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.UIManager;
+import marketlab.crud.CrudService;
+import marketlab.crud.Definitions;
 import marketlab.db.Db;
 import marketlab.service.Account;
 import marketlab.service.AccountService;
@@ -92,7 +94,8 @@ final class MainFrame extends JFrame {
                 pending("Products", "C7");
                 pending("Warehouses", "C7");
                 pending("Sellers", "C7");
-                pending("Locations and tax", "A3");
+                menu.put("Locations and tax",
+                        () -> new CrudScreen("Locations and tax", new CrudService(db), Definitions.locationsAndTax()));
                 pending("Organization", "C7");
             }
             case COURIER -> pending("My deliveries", "C1");

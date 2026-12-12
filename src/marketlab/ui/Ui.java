@@ -6,6 +6,7 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Window;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
@@ -15,6 +16,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.border.Border;
 import marketlab.db.DbErrors;
@@ -93,6 +95,17 @@ final class Ui {
         label.putClientProperty("html.disable", Boolean.TRUE);
         label.setText(text);
         return label;
+    }
+
+    /** Lists and tables draw their cells with labels, which would read text starting with a tag as HTML. */
+    static void noHtml(Object renderer) {
+        if (renderer instanceof JComponent c) {
+            c.putClientProperty("html.disable", Boolean.TRUE);
+        }
+    }
+
+    static Window windowOf(Component component) {
+        return SwingUtilities.getWindowAncestor(component);
     }
 
     static Border padding(int size) {

@@ -5,6 +5,7 @@ import java.awt.CardLayout;
 import java.awt.FlowLayout;
 import java.awt.Window;
 import java.util.List;
+import java.util.Vector;
 import java.util.function.Consumer;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
@@ -27,16 +28,16 @@ final class RegisterDialog extends JDialog {
     private final JTextField fullName = new JTextField(24);
     private final JTextField email = new JTextField(24);
     private final JTextField jobTitle = new JTextField(24);
-    private final JComboBox<Option> department;
+    private final JComboBox<Option<Integer>> department;
     private final JTextField license = new JTextField(24);
-    private final JComboBox<Option> vehicle;
+    private final JComboBox<Option<Integer>> vehicle;
 
-    RegisterDialog(Window owner, AccountService accounts, List<Option> departments, List<Option> vehicles,
+    RegisterDialog(Window owner, AccountService accounts, List<Option<Integer>> departments, List<Option<Integer>> vehicles,
                    Consumer<Account> created) {
         super(owner, "New account", ModalityType.APPLICATION_MODAL);
-        department = new JComboBox<>(departments.toArray(new Option[0]));
-        DefaultComboBoxModel<Option> vehicleModel = new DefaultComboBoxModel<>();
-        vehicleModel.addElement(new Option(null, "No vehicle yet"));
+        department = new JComboBox<>(new Vector<>(departments));
+        DefaultComboBoxModel<Option<Integer>> vehicleModel = new DefaultComboBoxModel<>();
+        vehicleModel.addElement(new Option<>(null, "No vehicle yet"));
         vehicles.forEach(vehicleModel::addElement);
         vehicle = new JComboBox<>(vehicleModel);
 
@@ -75,10 +76,10 @@ final class RegisterDialog extends JDialog {
     }
 
     private NewAccount form() {
-        Option chosenDepartment = (Option) department.getSelectedItem();
+        Option<Integer> chosenDepartment = department.getItemAt(department.getSelectedIndex());
         return new NewAccount((Role) role.getSelectedItem(), fullName.getText(), email.getText(),
                 jobTitle.getText(), chosenDepartment == null ? null : chosenDepartment.id(),
-                license.getText(), ((Option) vehicle.getSelectedItem()).id());
+                license.getText(), vehicle.getItemAt(vehicle.getSelectedIndex()).id());
     }
 
     private static JPanel top(java.awt.Component component) {

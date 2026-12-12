@@ -1,7 +1,11 @@
 package marketlab;
 
+import static marketlab.Checks.check;
+import static marketlab.Checks.count;
+import static marketlab.Checks.execute;
+import static marketlab.Checks.message;
+
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -9,48 +13,22 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import marketlab.db.Db;
 import marketlab.db.DbErrors;
 import marketlab.db.Installer;
-import marketlab.db.Settings;
-import marketlab.db.UserException;
 import marketlab.service.Account;
 import marketlab.service.AccountService;
 import marketlab.service.NewAccount;
 import marketlab.service.Role;
-import org.postgresql.ds.PGSimpleDataSource;
 
-/**
- * Checks installation, sign-up and transactions in a temporary database that is dropped afterwards.
- * The server comes from PGHOST, PGPORT, PGUSER and PGPASSWORD. Run from the project folder.
- */
-public final class AccountChecks {
+/** Installation, sign-up and transactions. */
+final class AccountChecks {
 
-    private interface Work {
-        void run() throws Exception;
-    }
-
-    public static void main(String[] args) throws Exception {
-        Settings settings = new Settings(env("PGHOST", "localhost"), Integer.parseInt(env("PGPORT", "5432")),
-                "marketlab_check_" + UUID.randomUUID().toString().replace("-", ""), env("PGUSER", "postgres"));
-        Db db = new Db(settings, env("PGPASSWORD", ""));
-        try {
-            installation(db);
-            accounts(db);
-            transactions(db);
-        } finally {
-            PGSimpleDataSource server = new PGSimpleDataSource();
-            server.setServerNames(new String[] {settings.host()});
-            server.setPortNumbers(new int[] {settings.port()});
-            server.setDatabaseName("postgres");
-            server.setUser(settings.user());
-            server.setPassword(env("PGPASSWORD", ""));
-            try (Connection c = server.getConnection(); Statement s = c.createStatement()) {
-                s.execute("DROP DATABASE IF EXISTS " + settings.database());
-            }
-        }
+    static void run(Db db) throws Exception {
+        installation(db);
+        accounts(db);
+        transactions(db);
     }
 
     private static void installation(Db db) throws Exception {
@@ -126,43 +104,5 @@ public final class AccountChecks {
             return found;
         }));
         check(names.containsAll(DbErrors.namedConstraints()), "constraint names used in messages exist");
-    }
-
-    private static Void execute(Connection c, String sql) throws SQLException {
-        try (Statement s = c.createStatement()) {
-            s.execute(sql);
-        }
-        return null;
-    }
-
-    private static int count(Db db, String from) throws SQLException {
-        return db.read(c -> {
-            try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT COUNT(*) FROM " + from)) {
-                r.next();
-                return r.getInt(1);
-            }
-        });
-    }
-
-    private static void message(Work work, String expected) throws Exception {
-        try {
-            work.run();
-        } catch (SQLException | UserException e) {
-            check(DbErrors.message(e).contains(expected), "message: " + DbErrors.message(e));
-            return;
-        }
-        throw new AssertionError("No error, expected: " + expected);
-    }
-
-    private static void check(boolean ok, String what) {
-        if (!ok) {
-            throw new AssertionError("FAIL: " + what);
-        }
-        System.out.println("PASS: " + what);
-    }
-
-    private static String env(String name, String fallback) {
-        String value = System.getenv(name);
-        return value == null ? fallback : value;
     }
 }

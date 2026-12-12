@@ -170,6 +170,7 @@ public final class LoginFrame extends JFrame {
         accountTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         accountTable.setAutoCreateRowSorter(true);
         accountTable.setFillsViewportHeight(true);
+        Ui.noHtml(accountTable.getDefaultRenderer(Object.class));
         accountTable.setRowHeight(accountTable.getFontMetrics(accountTable.getFont()).getHeight() + 8);
         accountTable.addMouseListener(new MouseAdapter() {
             @Override
@@ -230,7 +231,7 @@ public final class LoginFrame extends JFrame {
 
     private void register() {
         AccountService accounts = new AccountService(db);
-        record Choices(List<Option> departments, List<Option> vehicles) {
+        record Choices(List<Option<Integer>> departments, List<Option<Integer>> vehicles) {
         }
         Ui.run(this, newAccount, () -> new Choices(accounts.departments(), accounts.freeVehicles()), choices ->
                 new RegisterDialog(this, accounts, choices.departments(), choices.vehicles(), this::openMain)

@@ -8,14 +8,21 @@ MarketLab is a local, database-backed web demo for a multi-vendor marketplace. I
 
 ## Java Swing application
 
-Work in progress: sign-in, database setup and the role-based menu work; the other screens follow.
+Work in progress: sign-in, database setup, the role-based menu and the staff screen **Locations and tax** work; the other screens follow.
 
 1. Install a JDK (17 or newer) and PostgreSQL (tested with version 18), and make sure the PostgreSQL server is running.
 2. Start `run.bat` on Windows or `sh run.sh` on macOS and Linux. It compiles `src/` and opens the application.
 3. Enter the PostgreSQL password and choose **Set up database**. This creates the `marketlab` database from `marketlab_postgres.sql` and `seed.sql`.
 4. Choose a sample account, or create a new customer, staff or courier account.
 
-The connection defaults are in `db.properties`; the password is never saved. The PostgreSQL JDBC driver is in `lib/`. The code has three layers: `ui` (Swing, no SQL), `service` (SQL and business rules) and `db` (connections, transactions, error messages). [AccountChecks](tests/java/marketlab/AccountChecks.java) tests setup, sign-up and transactions in a temporary database.
+The connection defaults are in `db.properties`; the password is never saved. The PostgreSQL JDBC driver is in `lib/`. The code has four packages: `ui` (Swing, no SQL), `service` (SQL and business rules), `crud` (the shared list and form; [Definitions](src/marketlab/crud/Definitions.java) describes the tables) and `db` (connections, transactions, error messages).
+
+[Checks](tests/java/marketlab/Checks.java) tests these packages in a temporary database and drops it afterwards. The server comes from `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD`. With a JDK on the `PATH`, run it from the project folder (on macOS and Linux, use `:` instead of `;`):
+
+```
+javac --release 17 -encoding UTF-8 -cp "lib/*" -sourcepath "src;tests/java" -d build tests/java/marketlab/Checks.java
+java -cp "build;lib/*" marketlab.Checks
+```
 
 ## PostgreSQL submission
 
