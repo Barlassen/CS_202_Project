@@ -33,6 +33,20 @@ public final class Definitions {
                         .orderBy("name_country_code, name").duplicate("This country already has a tax rate with that name."));
     }
 
+    public static TableDef addresses(int accountId) {
+        return TableDef.of("addresses", "Addresses", "address", List.of("address_id"),
+                        text("label", "Label"), text("street", "Street and number"), text("postal_code", "Postal code"), city())
+                .orderBy("label").ownedBy("account_id", accountId);
+    }
+
+    public static TableDef paymentMethods(int customerId) {
+        return TableDef.of("payment_methods", "Payment methods", "payment method", List.of("payment_method_id"),
+                        FieldDef.choice("method_type", "Type", "card", "wallet", "bank_transfer"),
+                        text("masked_number", "Number (only the last 4 digits are saved)").masked(),
+                        of(FieldType.DATE, "expires_on", "Expiry date").optional())
+                .orderBy("method_type, masked_number").ownedBy("customer_id", customerId);
+    }
+
     private static FieldDef country() {
         return reference("country_code", "Country", "countries", "country_code", "r.name");
     }

@@ -188,14 +188,13 @@ final class CrudPanel extends JPanel {
 
     /** A row of null opens an empty form. */
     private void openForm(Row row) {
-        Ui.run(this, row == null ? add : edit, () -> service.options(def), options ->
-                new RecordDialog(Ui.windowOf(this), service, def, row, options, key -> {
-                    // A new record must not stay hidden behind the current search.
-                    if (row == null) {
-                        search.setText("");
-                    }
-                    refresh(key);
-                }).setVisible(true));
+        RecordDialog.open(this, row == null ? add : edit, service, def, row, key -> {
+            // A new record must not stay hidden behind the current search.
+            if (row == null) {
+                search.setText("");
+            }
+            refresh(key);
+        });
     }
 
     private void delete(Row row) {

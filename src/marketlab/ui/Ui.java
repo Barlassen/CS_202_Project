@@ -155,7 +155,7 @@ final class Ui {
     }
 
     static Window windowOf(Component component) {
-        return SwingUtilities.getWindowAncestor(component);
+        return component instanceof Window window ? window : SwingUtilities.getWindowAncestor(component);
     }
 
     static Border padding(int size) {
@@ -174,7 +174,11 @@ final class Ui {
         Form add(String label, JComponent field) {
             JLabel text = new JLabel(label);
             text.setLabelFor(field);
-            add(text, at(0, 1, 0));
+            return add(text, field);
+        }
+
+        Form add(JComponent label, JComponent field) {
+            add(label, at(0, 1, 0));
             add(field, at(1, 1, 1));
             row++;
             return this;

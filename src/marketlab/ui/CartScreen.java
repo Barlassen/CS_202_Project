@@ -7,13 +7,17 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
+import marketlab.crud.CrudService;
 import marketlab.db.UserException;
 import marketlab.service.Account;
 import marketlab.service.CartLine;
 import marketlab.service.CartService;
+import marketlab.service.Checkout;
+import marketlab.service.CheckoutService;
 import marketlab.service.Money;
 
 /** The customer's cart with current prices. */
@@ -34,8 +38,9 @@ final class CartScreen extends Screen {
     private final JButton change = new JButton("Change quantity");
     private final JButton remove = new JButton("Remove");
     private final JLabel total = new JLabel();
+    private final JButton order = new JButton("Place order");
 
-    CartScreen(CartService cart, Account account, Runnable openCatalog) {
+    CartScreen(CartService cart, CheckoutService checkout, CrudService records, Account account, Runnable openCatalog) {
         super(new BorderLayout(0, Ui.GAP));
         this.cart = cart;
         this.account = account;
@@ -70,7 +75,8 @@ final class CartScreen extends Screen {
         total.setFont(total.getFont().deriveFont(Font.BOLD, total.getFont().getSize2D() * 1.2f));
         JPanel bottom = new JPanel(new BorderLayout());
         bottom.add(Ui.row(FlowLayout.LEADING, quantityLabel, quantity, change, remove), BorderLayout.LINE_START);
-        bottom.add(total, BorderLayout.LINE_END);
+        bottom.add(Ui.buttons(total, order), BorderLayout.LINE_END);
+        order.addActionListener(e -> CheckoutDialog.open(this, order, checkout, records, account, this::placed));
 
         add(top, BorderLayout.NORTH);
         add(new JScrollPane(lines), BorderLayout.CENTER);
@@ -109,8 +115,17 @@ final class CartScreen extends Screen {
         Ui.run(this, null, () -> cart.lines(account.id()), this::show);
     }
 
+    private void placed(Checkout.Placed result) {
+        refresh();
+        JOptionPane.showMessageDialog(this, Ui.wrap("Order " + result.orderId() + " is placed. You paid "
+                + Money.format(result.paidCents()) + "."), "Order placed", JOptionPane.INFORMATION_MESSAGE);
+    }
+
     private void show(List<CartLine> list) {
         lines.show(list);
+        boolean problem = list.stream().anyMatch(line -> !line.problem().isEmpty());
+        order.setEnabled(!list.isEmpty() && !problem);
+        order.setToolTipText(problem ? "Change or remove the lines with a note first." : null);
         total.setText(list.isEmpty() ? "Your cart is empty."
                 : "Total " + Money.format(list.stream().mapToLong(CartLine::totalCents).sum()));
     }

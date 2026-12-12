@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,7 @@ public final class CrudChecks {
         typedValues();
         definitions(db);
         records(db);
+        ownRecords(db);
     }
 
     private static void typedValues() throws Exception {
@@ -49,9 +51,13 @@ public final class CrudChecks {
     /** Every definition must match the database: names, required fields and references. */
     private static void definitions(Db db) throws Exception {
         CrudService service = new CrudService(db);
-        for (TableDef def : Definitions.locationsAndTax()) {
+        List<TableDef> all = new ArrayList<>(Definitions.locationsAndTax());
+        all.add(Definitions.addresses(1));
+        all.add(Definitions.paymentMethods(1));
+        for (TableDef def : all) {
             int rows = service.list(def).size();
-            check(rows == count(db, def.table) && rows > 0, def.title + ": " + rows + " records listed");
+            String owner = def.ownerColumn() == null ? "" : " WHERE " + def.ownerColumn() + " = " + def.ownerId();
+            check(rows == count(db, def.table + owner) && rows > 0, def.title + ": " + rows + " records listed");
             service.options(def).forEach((column, list) -> check(!list.isEmpty(), def.title + ": choices for " + column));
             Map<String, Boolean> mustFill = db.read(c -> {
                 try (PreparedStatement s = c.prepareStatement("""
@@ -68,6 +74,7 @@ public final class CrudChecks {
                     }
                 }
             });
+            mustFill.remove(def.ownerColumn());
             for (FieldDef f : def.fields) {
                 if (!f.isReadOnly()) {
                     check(f.isRequired() == mustFill.get(f.column), def.title + ": " + f.label + " required = " + f.isRequired());
@@ -115,6 +122,22 @@ public final class CrudChecks {
         db.transaction(c -> execute(c, "DELETE FROM countries WHERE country_code = 'ZZ'"));
         message(() -> service.insert(cities, Map.of("country_code", "ZZ", "name", "X")), "A linked record no longer exists");
         message(() -> service.delete(countries, temporary), "no longer exists");
+    }
+
+    private static void ownRecords(Db db) throws Exception {
+        CrudService service = new CrudService(db);
+        TableDef deniz = Definitions.paymentMethods(1);
+        TableDef can = Definitions.paymentMethods(6);
+        FieldDef number = deniz.fields.get(1);
+        check(number.parse("4111 1111-1111 1234").equals("**** 1234"), "a full card number is reduced to its last four digits");
+        message(() -> number.parse("123"), "at least the last 4 digits");
+        Map<String, Object> key = service.insert(deniz, Map.of("method_type", "card", "masked_number", "**** 1234"));
+        Row mine = find(service, deniz, key);
+        check(count(db, "payment_methods WHERE customer_id = 1 AND masked_number = '**** 1234'") == 1, "a new record belongs to its owner");
+        message(() -> service.update(can, mine, Map.of("method_type", "wallet")), "no longer exists");
+        message(() -> service.delete(can, mine), "no longer exists");
+        service.delete(deniz, mine);
+        check(count(db, "payment_methods") == 4, "only the owner can delete a record");
     }
 
     private static Row find(CrudService service, TableDef def, Map<String, Object> key) throws Exception {

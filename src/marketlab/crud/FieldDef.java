@@ -21,6 +21,7 @@ public final class FieldDef {
     private boolean required = true;
     private boolean readOnly;
     private boolean upperCase;
+    private boolean masked;
     private BigDecimal min;
     private BigDecimal max;
     private Pattern pattern;
@@ -66,6 +67,12 @@ public final class FieldDef {
         return this;
     }
 
+    /** Keeps only the last four characters, so a full card number is never sent to the database. */
+    FieldDef masked() {
+        masked = true;
+        return matching("(?s).*[0-9A-Za-z]{4}", "Enter at least the last 4 digits.");
+    }
+
     FieldDef between(int lowest, int highest) {
         min = BigDecimal.valueOf(lowest);
         max = BigDecimal.valueOf(highest);
@@ -99,8 +106,14 @@ public final class FieldDef {
         if (upperCase) {
             text = text.toUpperCase(Locale.ROOT);
         }
+        if (masked) {
+            text = text.replaceAll("[\\s-]", "");
+        }
         if (pattern != null && !pattern.matcher(text).matches()) {
             throw new UserException(label + ": " + patternHint);
+        }
+        if (masked) {
+            return "**** " + text.substring(text.length() - 4);
         }
         Object value;
         try {

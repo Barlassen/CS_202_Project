@@ -38,14 +38,18 @@ public final class CrudService {
                         + f.reference.key() + " = t." + f.column + ") AS name_" + f.column);
             }
         }
-        String sql = "SELECT " + String.join(", ", columns) + " FROM " + def.table + " t ORDER BY " + def.order();
+        String sql = "SELECT " + String.join(", ", columns) + " FROM " + def.table + " t"
+                + (def.ownerColumn() == null ? "" : " WHERE t." + def.ownerColumn() + " = ?") + " ORDER BY " + def.order();
         return db.read(c -> {
-            try (PreparedStatement s = c.prepareStatement(sql); ResultSet r = s.executeQuery()) {
-                List<Row> rows = new ArrayList<>();
-                while (r.next()) {
-                    rows.add(row(def, r));
+            try (PreparedStatement s = c.prepareStatement(sql)) {
+                bind(s, List.of(), owner(def));
+                try (ResultSet r = s.executeQuery()) {
+                    List<Row> rows = new ArrayList<>();
+                    while (r.next()) {
+                        rows.add(row(def, r));
+                    }
+                    return rows;
                 }
-                return rows;
             }
         });
     }
@@ -94,6 +98,9 @@ public final class CrudService {
     public Map<String, Object> insert(TableDef def, Map<String, Object> values) throws SQLException {
         Map<String, Object> filled = new LinkedHashMap<>(values);
         filled.values().removeIf(Objects::isNull);
+        if (def.ownerColumn() != null) {
+            filled.put(def.ownerColumn(), def.ownerId());
+        }
         String sql = "INSERT INTO " + def.table + "(" + String.join(", ", filled.keySet()) + ") VALUES ("
                 + String.join(", ", Collections.nCopies(filled.size(), "?")) + ") RETURNING " + String.join(", ", def.key);
         return write(def, () -> db.transaction(c -> {
@@ -120,14 +127,14 @@ public final class CrudService {
         }
         String set = changed.keySet().stream().map(column -> column + " = ?").collect(Collectors.joining(", "));
         write(def, () -> {
-            change("UPDATE " + def.table + " SET " + set + whereKey(def), changed.values(), original);
+            change(def, "UPDATE " + def.table + " SET " + set, changed.values(), original);
             return null;
         });
     }
 
     public void delete(TableDef def, Row row) throws SQLException {
         try {
-            change("DELETE FROM " + def.table + whereKey(def), List.of(), row);
+            change(def, "DELETE FROM " + def.table, List.of(), row);
         } catch (SQLException e) {
             if (DbErrors.isForeignKeyViolation(e)) {
                 throw new UserException("This " + def.recordName + " can't be deleted because it's used in \""
@@ -137,10 +144,12 @@ public final class CrudService {
         }
     }
 
-    private void change(String sql, Collection<Object> values, Row row) throws SQLException {
+    private void change(TableDef def, String sql, Collection<Object> values, Row row) throws SQLException {
+        List<Object> where = new ArrayList<>(row.key().values());
+        where.addAll(owner(def));
         db.transaction(c -> {
-            try (PreparedStatement s = c.prepareStatement(sql)) {
-                bind(s, values, row.key().values());
+            try (PreparedStatement s = c.prepareStatement(sql + whereKey(def))) {
+                bind(s, values, where);
                 if (s.executeUpdate() == 0) {
                     throw new UserException("This record no longer exists. Someone else may have deleted it.");
                 }
@@ -150,7 +159,12 @@ public final class CrudService {
     }
 
     private static String whereKey(TableDef def) {
-        return def.key.stream().map(column -> column + " = ?").collect(Collectors.joining(" AND ", " WHERE ", ""));
+        return def.key.stream().map(column -> column + " = ?").collect(Collectors.joining(" AND ", " WHERE ", ""))
+                + (def.ownerColumn() == null ? "" : " AND " + def.ownerColumn() + " = ?");
+    }
+
+    private static List<Object> owner(TableDef def) {
+        return def.ownerColumn() == null ? List.of() : List.of(def.ownerId());
     }
 
     private static void bind(PreparedStatement s, Collection<Object> values, Collection<Object> key) throws SQLException {

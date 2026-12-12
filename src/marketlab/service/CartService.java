@@ -68,7 +68,7 @@ public final class CartService {
     }
 
     /** Creates the cart if needed. The row stays locked, so two windows can't change one cart at the same time. */
-    private static int lockCart(Connection c, int customerId) throws SQLException {
+    static int lockCart(Connection c, int customerId) throws SQLException {
         return Rows.first(c, r -> r.getInt(1), """
                 INSERT INTO carts(customer_id) VALUES (?)
                 ON CONFLICT (customer_id) DO UPDATE SET updated_at = CURRENT_TIMESTAMP RETURNING cart_id""", customerId);

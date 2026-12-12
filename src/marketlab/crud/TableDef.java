@@ -15,6 +15,8 @@ public final class TableDef {
     final List<String> key;
     public final List<FieldDef> fields;
     private String orderBy;
+    private String ownerColumn;
+    private Object ownerId;
     private String duplicateMessage = "A record with the same value already exists.";
 
     private TableDef(String table, String title, String recordName, List<String> key, List<FieldDef> fields) {
@@ -39,6 +41,21 @@ public final class TableDef {
     TableDef duplicate(String message) {
         duplicateMessage = message;
         return this;
+    }
+
+    /** Limits the list and every change to the records of one owner, who is filled in automatically. */
+    TableDef ownedBy(String column, Object id) {
+        ownerColumn = column;
+        ownerId = id;
+        return this;
+    }
+
+    String ownerColumn() {
+        return ownerColumn;
+    }
+
+    Object ownerId() {
+        return ownerId;
     }
 
     String order() {

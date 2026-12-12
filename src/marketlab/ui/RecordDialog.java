@@ -1,6 +1,7 @@
 package marketlab.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Window;
 import java.util.LinkedHashMap;
@@ -35,8 +36,14 @@ final class RecordDialog extends JDialog {
     /** Reads and checks the field of each column. */
     private final transient Map<String, Supplier<Object>> inputs = new LinkedHashMap<>();
 
-    /** A row of null means a new record. The key of the saved record is passed to saved. */
-    RecordDialog(Window owner, CrudService service, TableDef def, Row row, Map<String, List<Option<Object>>> options,
+    /** Opens the form. A row of null means a new record. The key of the saved record is passed to saved. */
+    static void open(Component parent, JButton button, CrudService service, TableDef def, Row row,
+                     Consumer<Map<String, Object>> saved) {
+        Ui.run(parent, button, () -> service.options(def), options ->
+                new RecordDialog(Ui.windowOf(parent), service, def, row, options, saved).setVisible(true));
+    }
+
+    private RecordDialog(Window owner, CrudService service, TableDef def, Row row, Map<String, List<Option<Object>>> options,
                  Consumer<Map<String, Object>> saved) {
         super(owner, (row == null ? "New " : "Edit ") + def.recordName, ModalityType.APPLICATION_MODAL);
         this.options = options;
@@ -100,7 +107,7 @@ final class RecordDialog extends JDialog {
                 return box;
             }
             case CHOICE -> {
-                return list(field, field.choices().stream().map(c -> new Option<Object>(c, c)).toList(), value);
+                return list(field, field.choices().stream().map(c -> new Option<Object>(c, field.type.format(c))).toList(), value);
             }
             case REFERENCE -> {
                 return list(field, options.get(field.column), value);

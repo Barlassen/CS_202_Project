@@ -58,6 +58,7 @@ public enum FieldType {
             case DATE -> DATE_FORMAT.format((LocalDate) value);
             case DATE_TIME -> DATE_TIME_FORMAT.format((LocalDateTime) value);
             case YES_NO -> (Boolean) value ? "Yes" : "No";
+            case CHOICE -> value.toString().replace('_', ' ');
             default -> value.toString();
         };
     }
