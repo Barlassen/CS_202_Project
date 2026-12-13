@@ -11,11 +11,14 @@ import java.awt.Window;
 import java.text.ParseException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Vector;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -30,6 +33,7 @@ import javax.swing.UIManager;
 import javax.swing.border.Border;
 import marketlab.db.DbErrors;
 import marketlab.db.UserException;
+import marketlab.service.Option;
 
 /** Small helpers shared by the screens. */
 final class Ui {
@@ -136,6 +140,18 @@ final class Ui {
         area.setOpaque(false);
         area.setFont(UIManager.getFont("Label.font"));
         return area;
+    }
+
+    static <K> JComboBox<Option<K>> combo(List<Option<K>> options) {
+        JComboBox<Option<K>> combo = new JComboBox<>(new Vector<>(options));
+        noHtml(combo.getRenderer());
+        return combo;
+    }
+
+    /** The id of the chosen option, or null when there is nothing to choose. */
+    static <K> K chosen(JComboBox<Option<K>> combo) {
+        Option<K> option = combo.getItemAt(combo.getSelectedIndex());
+        return option == null ? null : option.id();
     }
 
     static JSpinner quantity() {

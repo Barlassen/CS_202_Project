@@ -4,7 +4,6 @@ import java.awt.BorderLayout;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Vector;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -131,17 +130,15 @@ final class ShippingScreen extends SellerScreen {
         form.addWide(new JSeparator());
         int guess = Math.min(order.units() * GRAMS_PER_UNIT, ShippingService.MAX_WEIGHT_GRAMS);
         JSpinner weight = new JSpinner(new SpinnerNumberModel(guess, 1, ShippingService.MAX_WEIGHT_GRAMS, 100));
-        JComboBox<Option<ShippingService.CarrierService>> service = new JComboBox<>(new Vector<>(loaded.services()));
-        Ui.noHtml(service.getRenderer());
+        JComboBox<Option<ShippingService.CarrierService>> service = Ui.combo(loaded.services());
         form.add("Weight in grams", weight).add("Carrier", service);
 
         ActionDialog.open(this, "Ship order " + order.orderId(), form, "Ship package", () -> {
             Map<Integer, Integer> units = new LinkedHashMap<>();
             quantities.forEach((lineNo, quantity) -> units.put(lineNo, Ui.value(quantity, "Enter how many units are in the package.")));
             int grams = Ui.value(weight, "Enter a weight between 1 and " + ShippingService.MAX_WEIGHT_GRAMS + " grams.");
-            Option<ShippingService.CarrierService> chosen = service.getItemAt(service.getSelectedIndex());
-            return () -> shipping.ship(account.id(), sellerId, order.orderId(), order.warehouseId(), units, grams,
-                    chosen == null ? null : chosen.id());
+            ShippingService.CarrierService carrier = Ui.chosen(service);
+            return () -> shipping.ship(account.id(), sellerId, order.orderId(), order.warehouseId(), units, grams, carrier);
         }, trackingCode -> JOptionPane.showMessageDialog(this, Ui.wrap("The package is on its way.\nTracking code: " + trackingCode),
                 "Package shipped", JOptionPane.INFORMATION_MESSAGE));
         // After an error too: someone else may have shipped a part of the order.

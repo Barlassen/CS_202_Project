@@ -56,11 +56,8 @@ public final class DeliveryService {
 
     /** The link to a photo can be empty. */
     public void delivered(int courierId, int shipmentId, String recipient, String photoLink) throws SQLException {
-        String name = recipient.strip();
+        String name = Input.text(recipient, "Enter who received the package.");
         String link = photoLink.strip();
-        if (name.isEmpty()) {
-            throw new UserException("Enter who received the package.");
-        }
         if (!link.isEmpty() && !link.matches("https?://\\S+")) {
             throw new UserException("The link to the photo has to start with https://.");
         }
@@ -77,10 +74,7 @@ public final class DeliveryService {
 
     /** The package stays in the courier's list for another attempt. */
     public void failed(int courierId, int shipmentId, String reason) throws SQLException {
-        String notes = reason.strip();
-        if (notes.isEmpty()) {
-            throw new UserException("Enter why the package couldn't be delivered.");
-        }
+        String notes = Input.text(reason, "Enter why the package couldn't be delivered.");
         db.transaction(c -> {
             int orderId = check(c, courierId, shipmentId);
             Rows.update(c, "INSERT INTO delivery_attempts(shipment_id, courier_id, outcome, notes) VALUES (?, ?, 'failed', ?)",

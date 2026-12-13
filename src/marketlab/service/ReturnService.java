@@ -15,8 +15,6 @@ import marketlab.db.UserException;
  */
 public final class ReturnService {
 
-    public static final int MAX_TEXT = 200;
-
     private record Line(int lineNo, int sellerId, int quantity) {
     }
 
@@ -69,7 +67,7 @@ public final class ReturnService {
      * so products of several sellers become several returns. Returns their numbers.
      */
     public List<Integer> request(int customerId, int orderId, Map<Integer, Integer> quantities, String reason) throws SQLException {
-        String why = text(reason, "Enter why you are returning the products.");
+        String why = Input.text(reason, "Enter why you are returning the products.");
         if (quantities.values().stream().mapToInt(Integer::intValue).sum() == 0) {
             throw new UserException("Choose at least one product to return.");
         }
@@ -121,7 +119,7 @@ public final class ReturnService {
 
     /** Records the condition of the products that came back. */
     public void inspect(int staffId, int sellerId, int returnId, String condition) throws SQLException {
-        String found = text(condition, "Describe the condition of the products.");
+        String found = Input.text(condition, "Describe the condition of the products.");
         db.transaction(c -> {
             lockOpen(c, staffId, sellerId, returnId);
             Rows.update(c, "INSERT INTO return_inspections(return_id, staff_id, condition) VALUES (?, ?, ?)", returnId, staffId, found);
@@ -174,24 +172,13 @@ public final class ReturnService {
 
     /** The customer is told why. Products that never arrived can be rejected without an inspection. */
     public void reject(int staffId, int sellerId, int returnId, String reason) throws SQLException {
-        String why = text(reason, "Enter why the return is rejected.");
+        String why = Input.text(reason, "Enter why the return is rejected.");
         db.transaction(c -> {
             int orderId = lockOpen(c, staffId, sellerId, returnId);
             Rows.update(c, "UPDATE return_requests SET status = 'rejected' WHERE return_id = ?", returnId);
             Shipments.notify(c, orderId, "Your return " + returnId + " of order " + orderId + " was rejected: " + why);
             return null;
         });
-    }
-
-    private static String text(String typed, String missing) {
-        String text = typed.strip();
-        if (text.isEmpty()) {
-            throw new UserException(missing);
-        }
-        if (text.length() > MAX_TEXT) {
-            throw new UserException("Use at most " + MAX_TEXT + " characters.");
-        }
-        return text;
     }
 
     /** Locks the order before the return, like every other change of an order, and returns the order. */

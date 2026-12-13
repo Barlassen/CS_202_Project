@@ -73,7 +73,7 @@ public enum FieldType {
     }
 
     /** Converts typed text that isn't blank. Both 12.5 and 12,5 are accepted. */
-    Object parse(String text) {
+    public Object parse(String text) {
         try {
             return switch (this) {
                 case INTEGER -> Integer.valueOf(text);

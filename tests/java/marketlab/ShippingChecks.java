@@ -220,7 +220,7 @@ final class ShippingChecks {
     }
 
     /** One desk lamp, which Ev & Yaşam keeps only in Ankara. */
-    private static int place(Db db, int customer, int address, int method) throws SQLException {
+    static int place(Db db, int customer, int address, int method) throws SQLException {
         new CartService(db).add(customer, 4, 1);
         CheckoutService checkout = new CheckoutService(db);
         return checkout.place(customer, new Checkout.Request(address, address, null, method, checkout.prepare(customer).price())).orderId();

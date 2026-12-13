@@ -36,7 +36,7 @@ public final class ShippingService {
     public static final int MAX_WEIGHT_GRAMS = 100_000;
 
     /** What reservation r still has to be packed. */
-    private static final String UNPACKED = """
+    static final String UNPACKED = """
             (r.quantity - COALESCE((SELECT SUM(fl.quantity) FROM fulfillment_lines fl JOIN fulfillments f USING (fulfillment_id, order_id)
              WHERE f.order_id = r.order_id AND fl.line_no = r.line_no AND f.seller_id = r.seller_id
                AND f.warehouse_id = r.warehouse_id), 0))""";
