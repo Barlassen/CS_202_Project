@@ -6,8 +6,8 @@ import java.util.List;
 
 /** An order as its customer sees it. */
 public record Order(Summary summary, String billingAddress, String delivery, String paymentMethod, String paymentStatus,
-                    long giftCardCents, long refundedCents, String coupons, List<Line> lines, List<Event> history,
-                    Invoice invoice, List<Shipment> shipments) {
+                    long giftCardCents, String coupons, List<Line> lines, List<Event> history,
+                    Invoice invoice, List<Shipment> shipments, List<Return> returns) {
 
     public record Summary(int id, LocalDateTime placedAt, String status, int items, long totalCents, long paidCents,
                           boolean packed) {
@@ -18,7 +18,8 @@ public record Order(Summary summary, String billingAddress, String delivery, Str
         }
     }
 
-    public record Line(int lineNo, String product, String variant, String seller, int quantity, int priceCents) {
+    /** The customer can still return the returnable units after the delivery. */
+    public record Line(int lineNo, String product, String variant, String seller, int quantity, int priceCents, int returnable) {
         public long totalCents() {
             return (long) priceCents * quantity;
         }
@@ -41,5 +42,13 @@ public record Order(Summary summary, String billingAddress, String delivery, Str
     /** What the customer didn't pay because of loyalty and coupons. */
     public long discountCents() {
         return summary.totalCents() - giftCardCents - summary.paidCents();
+    }
+
+    public long refundedCents() {
+        return returns.stream().mapToLong(r -> r.refund().totalCents()).sum();
+    }
+
+    public boolean canBeReturned() {
+        return summary.status().equals("delivered") && lines.stream().anyMatch(line -> line.returnable() > 0);
     }
 }

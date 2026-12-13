@@ -188,12 +188,12 @@ final class ShippingChecks {
         return "";
     }
 
-    private interface Work {
+    interface Work {
         String run() throws SQLException;
     }
 
     /** Starts everything at the same moment and returns "done" or the error message of each. */
-    private static List<String> together(Work... works) throws Exception {
+    static List<String> together(Work... works) throws Exception {
         ExecutorService threads = Executors.newFixedThreadPool(works.length);
         CyclicBarrier start = new CyclicBarrier(works.length);
         try {

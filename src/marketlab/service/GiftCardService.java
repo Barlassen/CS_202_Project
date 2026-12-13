@@ -12,9 +12,9 @@ public final class GiftCardService {
     public static final int MAX_CENTS = 10_000_00;
     /** Without characters that are easily confused, such as 0 and O. */
     private static final String CODE_CHARACTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Db db;
-    private final SecureRandom random = new SecureRandom();
 
     public GiftCardService(Db db) {
         this.db = db;
@@ -31,20 +31,20 @@ public final class GiftCardService {
         if (cents < MIN_CENTS || cents > MAX_CENTS) {
             throw new UserException("Choose an amount between " + Money.format(MIN_CENTS) + " and " + Money.format(MAX_CENTS) + ".");
         }
-        String code = newCode();
+        String code = newCode("GIFT");
         return db.transaction(c -> Rows.first(c, r -> new GiftCard(r.getInt(1), code, cents, cents), """
                 INSERT INTO gift_cards(buyer_customer_id, code, initial_cents, balance_cents) VALUES (?, ?, ?, ?)
                 RETURNING gift_card_id""", customerId, code, cents, cents));
     }
 
     /** The code works like money, so it must not be possible to guess it. */
-    private String newCode() {
-        StringBuilder code = new StringBuilder("GIFT");
+    static String newCode(String prefix) {
+        StringBuilder code = new StringBuilder(prefix);
         for (int i = 0; i < 12; i++) {
             if (i % 4 == 0) {
                 code.append('-');
             }
-            code.append(CODE_CHARACTERS.charAt(random.nextInt(CODE_CHARACTERS.length())));
+            code.append(CODE_CHARACTERS.charAt(RANDOM.nextInt(CODE_CHARACTERS.length())));
         }
         return code.toString();
     }

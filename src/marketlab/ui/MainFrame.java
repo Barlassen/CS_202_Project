@@ -26,6 +26,7 @@ import marketlab.service.CheckoutService;
 import marketlab.service.DeliveryService;
 import marketlab.service.GiftCardService;
 import marketlab.service.OrderService;
+import marketlab.service.ReturnService;
 import marketlab.service.SellerService;
 import marketlab.service.ShippingService;
 
@@ -87,7 +88,7 @@ final class MainFrame extends JFrame {
                 menu.put("Catalog", () -> new CatalogScreen(new CatalogService(db), cart, account, () -> choose("Cart")));
                 menu.put("Cart", () -> new CartScreen(cart, new CheckoutService(db), new CrudService(db), account,
                         () -> choose("Catalog"), this::showOrder));
-                menu.put(MY_ORDERS, () -> new OrdersScreen(new OrderService(db), account));
+                menu.put(MY_ORDERS, () -> new OrdersScreen(new OrderService(db), new ReturnService(db), account));
                 menu.put("Gift cards", () -> new GiftCardScreen(new GiftCardService(db), account));
                 pending("My account", "C6");
                 pending("Reviews and questions", "C6");
@@ -99,7 +100,7 @@ final class MainFrame extends JFrame {
                 pending("Stock", "C3");
                 pending("Procurement", "C4");
                 menu.put("Shipping", () -> new ShippingScreen(new ShippingService(db), new SellerService(db), account));
-                pending("Returns", "C2");
+                menu.put("Returns", () -> new ReturnsScreen(new ReturnService(db), new SellerService(db), account));
                 pending("Questions", "C6");
                 pending("Support", "C5");
                 pending("Reports", "D1");

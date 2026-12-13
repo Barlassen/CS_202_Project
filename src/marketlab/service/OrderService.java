@@ -42,15 +42,13 @@ public final class OrderService {
                 throw new UserException("This order isn't in your account.");
             }
             return Rows.first(c, r -> new Order(summary, r.getString(1), r.getString(2), r.getString(3), r.getString(4),
-                    r.getLong(5), r.getLong(6), r.getString(7), lines(c, orderId), history(c, orderId), invoice(c, orderId),
-                    Shipments.list(c, "f.order_id = ?", orderId)), """
+                    r.getLong(5), r.getString(6), lines(c, orderId), history(c, orderId), invoice(c, orderId),
+                    Shipments.list(c, "f.order_id = ?", orderId), ReturnService.list(c, "r.order_id = ?", orderId)), """
                     SELECT b.label || ': ' || b.street || ', ' || b.postal_code || ' ' || bc.name,
                            COALESCE(s.label || ': ' || s.street || ', ' || s.postal_code || ' ' || sc.name,
                                     'Pickup at ' || k.name || ', ' || kc.name || ' (' || k.opening_hours || ')'),
                            initcap(replace(m.method_type, '_', ' ')) || ' ' || m.masked_number, p.status,
                            (SELECT COALESCE(SUM(amount_cents), 0) FROM gift_card_uses u WHERE u.order_id = o.order_id),
-                           (SELECT COALESCE(SUM(amount_cents), 0) FROM payment_transactions t
-                            WHERE t.order_id = o.order_id AND t.kind = 'refund' AND t.status = 'approved'),
                            COALESCE((SELECT string_agg(q.code, ', ' ORDER BY q.code) FROM coupon_redemptions d
                                      JOIN coupons q USING (coupon_id) WHERE d.order_id = o.order_id), '')
                     FROM orders o JOIN payments p USING (order_id) JOIN payment_methods m USING (payment_method_id)
@@ -62,8 +60,9 @@ public final class OrderService {
     }
 
     private static List<Order.Line> lines(Connection c, int orderId) throws SQLException {
-        return Rows.list(c, r -> new Order.Line(r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getInt(5), r.getInt(6)), """
-                SELECT ol.line_no, p.name, v.variant_name, s.name, ol.quantity, ol.unit_price_cents
+        return Rows.list(c, r -> new Order.Line(r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getInt(5), r.getInt(6),
+                r.getInt(7)), "SELECT ol.line_no, p.name, v.variant_name, s.name, ol.quantity, ol.unit_price_cents, " + ReturnService.RETURNABLE + """
+
                 FROM order_lines ol JOIN listings l USING (listing_id) JOIN variants v USING (variant_id)
                 JOIN products p USING (product_id) JOIN seller_organizations s USING (seller_id)
                 WHERE ol.order_id = ? ORDER BY ol.line_no""", orderId);
