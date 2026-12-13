@@ -32,6 +32,7 @@ import marketlab.service.ReturnService;
 import marketlab.service.SellerService;
 import marketlab.service.ShippingService;
 import marketlab.service.StockService;
+import marketlab.service.SupportService;
 
 /** The main window: a menu on the left that depends on the account's role, and the open screen. */
 final class MainFrame extends JFrame {
@@ -95,7 +96,7 @@ final class MainFrame extends JFrame {
                 menu.put("Gift cards", () -> new GiftCardScreen(new GiftCardService(db), account));
                 pending("My account", "C6");
                 pending("Reviews and questions", "C6");
-                pending("Support", "C5");
+                menu.put("Support", () -> new SupportScreen(new SupportService(db), account));
             }
             case STAFF -> {
                 menu.put("Listings", () -> new ListingsScreen(new ListingService(db), new SellerService(db), account));
@@ -106,7 +107,7 @@ final class MainFrame extends JFrame {
                 menu.put("Shipping", () -> new ShippingScreen(new ShippingService(db), new SellerService(db), account));
                 menu.put("Returns", () -> new ReturnsScreen(new ReturnService(db), new SellerService(db), account));
                 pending("Questions", "C6");
-                pending("Support", "C5");
+                menu.put("Support", () -> new SupportScreen(new SupportService(db), account));
                 pending("Reports", "D1");
                 pending("Products", "C7");
                 pending("Warehouses", "C7");

@@ -153,7 +153,9 @@ public final class AccountService {
                            (SELECT COUNT(DISTINCT r.return_id) FROM return_requests r JOIN return_lines rl USING (return_id, order_id)
                              JOIN order_lines ol USING (order_id, line_no) JOIN listings l USING (listing_id)
                              JOIN seller_staff ss USING (seller_id)
-                             WHERE r.status = 'requested' AND ss.staff_account_id = s.account_id) AS "Returns to decide"
+                             WHERE r.status = 'requested' AND ss.staff_account_id = s.account_id) AS "Returns to decide",
+                           (SELECT COUNT(*) FROM support_tickets t WHERE t.status = 'open' AND\s""" + SupportService.WAITS_FOR_STAFF + """
+                            ) AS "Tickets to answer"
                     FROM staff s JOIN departments d USING (department_id) WHERE s.account_id = ?""");
             case COURIER -> row(account.id(), """
                     SELECT c.license_no AS "Licence number",
