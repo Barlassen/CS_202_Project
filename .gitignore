@@ -9,3 +9,6 @@ node_modules/
 
 # Compiled Java classes
 build/
+
+# The packed submission
+dist/
