@@ -8,7 +8,7 @@ MarketLab is a local, database-backed web demo for a multi-vendor marketplace. I
 
 ## Java Swing application
 
-Work in progress. These parts work: sign-in, database setup, the role-based menu, the customer screens **Catalog**, **Cart** (with placing an order, coupons and gift cards), **My orders** (with cancelling and returns), **Gift cards** and **Support**, the staff screens **Listings**, **Promotions**, **Stock**, **Procurement**, **Shipping**, **Returns**, **Support** and **Locations and tax**, and the courier screen **My deliveries**. The other screens follow.
+Work in progress. These parts work: sign-in, database setup, the role-based menu, the customer screens **Catalog**, **Cart** (with placing an order, coupons and gift cards), **My orders** (with cancelling and returns), **Gift cards**, **My account**, **Reviews and questions** and **Support**, the staff screens **Listings**, **Promotions**, **Stock**, **Procurement**, **Shipping**, **Returns**, **Questions**, **Support** and **Locations and tax**, and the courier screen **My deliveries**. The other screens follow.
 
 1. Install a JDK (17 or newer) and PostgreSQL (tested with version 18), and make sure the PostgreSQL server is running.
 2. Start `run.bat` on Windows or `sh run.sh` on macOS and Linux. It compiles `src/` and opens the application.

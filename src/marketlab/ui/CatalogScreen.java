@@ -12,8 +12,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
-import marketlab.service.Account;
-import marketlab.service.CartService;
 import marketlab.service.CatalogService;
 import marketlab.service.Option;
 import marketlab.service.Product;
@@ -44,11 +42,12 @@ final class CatalogScreen extends Screen {
     private boolean loadingCategories;
     private int searches;
 
-    CatalogScreen(CatalogService catalog, CartService cart, Account account, Runnable openCart) {
+    CatalogScreen(CatalogService catalog, ProductPanel product) {
         super(null);
         this.catalog = catalog;
         setLayout(cards);
-        product = new ProductPanel(catalog, cart, account, this::showList, openCart);
+        this.product = product;
+        product.onBack(this::showList);
         add(listPanel(), LIST);
         add(product, PRODUCT);
     }

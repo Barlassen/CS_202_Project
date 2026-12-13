@@ -26,13 +26,17 @@ import marketlab.service.CheckoutService;
 import marketlab.service.DeliveryService;
 import marketlab.service.GiftCardService;
 import marketlab.service.ListingService;
+import marketlab.service.NotificationService;
 import marketlab.service.OrderService;
 import marketlab.service.ProcurementService;
+import marketlab.service.QuestionService;
 import marketlab.service.ReturnService;
+import marketlab.service.ReviewService;
 import marketlab.service.SellerService;
 import marketlab.service.ShippingService;
 import marketlab.service.StockService;
 import marketlab.service.SupportService;
+import marketlab.service.WishlistService;
 
 /** The main window: a menu on the left that depends on the account's role, and the open screen. */
 final class MainFrame extends JFrame {
@@ -89,13 +93,15 @@ final class MainFrame extends JFrame {
         switch (account.role()) {
             case CUSTOMER -> {
                 CartService cart = new CartService(db);
-                menu.put("Catalog", () -> new CatalogScreen(new CatalogService(db), cart, account, () -> choose("Cart")));
+                menu.put("Catalog", () -> new CatalogScreen(new CatalogService(db), new ProductPanel(new CatalogService(db), cart,
+                        new WishlistService(db), new ReviewService(db), new QuestionService(db), account, () -> choose("Cart"))));
                 menu.put("Cart", () -> new CartScreen(cart, new CheckoutService(db), new CrudService(db), account,
                         () -> choose("Catalog"), this::showOrder));
                 menu.put(MY_ORDERS, () -> new OrdersScreen(new OrderService(db), new ReturnService(db), account));
                 menu.put("Gift cards", () -> new GiftCardScreen(new GiftCardService(db), account));
-                pending("My account", "C6");
-                pending("Reviews and questions", "C6");
+                menu.put("My account", () -> new AccountScreen(new CrudService(db), new WishlistService(db), cart,
+                        new NotificationService(db), account));
+                menu.put("Reviews and questions", () -> new ReviewsScreen(new ReviewService(db), new QuestionService(db), account));
                 menu.put("Support", () -> new SupportScreen(new SupportService(db), account));
             }
             case STAFF -> {
@@ -106,7 +112,7 @@ final class MainFrame extends JFrame {
                         new SellerService(db), new CrudService(db), account));
                 menu.put("Shipping", () -> new ShippingScreen(new ShippingService(db), new SellerService(db), account));
                 menu.put("Returns", () -> new ReturnsScreen(new ReturnService(db), new SellerService(db), account));
-                pending("Questions", "C6");
+                menu.put("Questions", () -> new QuestionsScreen(new QuestionService(db), new SellerService(db), account));
                 menu.put("Support", () -> new SupportScreen(new SupportService(db), account));
                 pending("Reports", "D1");
                 pending("Products", "C7");

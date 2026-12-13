@@ -55,7 +55,7 @@ final class ShoppingChecks {
                     s.name() + ": the list and the product page agree on stock, price and sellers");
         }
         Product headphones = catalog.product(1);
-        check(headphones.images().size() == 2 && headphones.documents().size() == 1 && headphones.reviews().get(0).pictures() == 1
+        check(headphones.images().size() == 2 && headphones.documents().size() == 1 && headphones.reviews().get(0).pictures().size() == 1
                 && headphones.rating().intValue() == 5, "pictures, documents and reviews");
         check(headphones.offers().stream().anyMatch(o -> o.attributes().equals("Color: Black")), "attributes of a variant");
         check(catalog.product(2).questions().get(0).answers().equals(List.of("Ece Demir: Yes, up to 85 W through the USB-C port.")),

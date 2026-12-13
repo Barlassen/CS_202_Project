@@ -19,10 +19,16 @@ import marketlab.service.Account;
 import marketlab.service.CartService;
 import marketlab.service.CatalogService;
 import marketlab.service.Product;
+import marketlab.service.QuestionService;
+import marketlab.service.Review;
+import marketlab.service.ReviewService;
+import marketlab.service.WishlistService;
 
 /** The page of one product: what it is, who sells it, and what customers say about it. */
 final class ProductPanel extends JPanel {
     private static final long serialVersionUID = 1L;
+    private static final int REVIEWS = 0;
+    private static final int QUESTIONS = 2;
 
     private final transient CatalogService catalog;
     private final JPanel summary = new JPanel(new BorderLayout(0, Ui.GAP));
@@ -30,24 +36,45 @@ final class ProductPanel extends JPanel {
             .text("Variant", 110, Product.Offer::variant)
             .text("Details", 170, Product.Offer::attributes)
             .text("Seller", 150, Product.Offer::seller)
+            .number("Seller rating", 80, Product.Offer::sellerRating)
             .money("Price", 110, Product.Offer::priceCents)
             .number("In stock", 70, Product.Offer::stock);
+    private final JButton backButton = new JButton("Back to catalog");
     private final JSpinner quantity = Ui.quantity();
     private final JButton addToCart = new JButton("Add to cart");
+    private final JButton save = new JButton("Save to wishlist");
     private final JLabel status = Ui.plain("");
     private final JTabbedPane tabs = new JTabbedPane();
     private int productId;
+    private String productName;
 
-    ProductPanel(CatalogService catalog, CartService cart, Account account, Runnable back, Runnable openCart) {
+    ProductPanel(CatalogService catalog, CartService cart, WishlistService wishlists, ReviewService reviews, QuestionService questions,
+                 Account account, Runnable openCart) {
         super(new BorderLayout(0, Ui.GAP));
         this.catalog = catalog;
 
-        JButton backButton = new JButton("Back to catalog");
-        backButton.addActionListener(e -> back.run());
         JButton cartButton = new JButton("Open cart");
         cartButton.addActionListener(e -> openCart.run());
         addToCart.addActionListener(e -> add(cart, account));
-        offers.onSelect(offer -> addToCart.setEnabled(offer != null && offer.stock() > 0));
+        save.addActionListener(e -> {
+            status.setText("");
+            WishlistPanel.save(this, save, wishlists, account, offers.selected().listingId(),
+                    () -> status.setText("Saved. You can find it under My account."));
+        });
+        offers.onSelect(offer -> {
+            addToCart.setEnabled(offer != null && offer.stock() > 0);
+            save.setEnabled(offer != null);
+        });
+        JButton ask = new JButton("Ask a question");
+        ask.addActionListener(e -> ask(questions, account));
+        JButton write = new JButton("Write a review");
+        write.addActionListener(e -> {
+            int id = productId;
+            Ui.run(this, write, () -> {
+                reviews.check(Review.Kind.PRODUCT, account.id(), id);
+                return null;
+            }, nothing -> ReviewForm.open(this, reviews, account, Review.Kind.PRODUCT, id, productName, null, () -> showTab(REVIEWS)));
+        });
 
         JPanel navigation = new JPanel(new BorderLayout());
         navigation.add(backButton, BorderLayout.LINE_START);
@@ -60,16 +87,23 @@ final class ProductPanel extends JPanel {
         quantityLabel.setLabelFor(quantity);
         JPanel order = new JPanel(new BorderLayout());
         order.add(status, BorderLayout.CENTER);
-        order.add(Ui.row(FlowLayout.TRAILING, quantityLabel, quantity, addToCart), BorderLayout.LINE_END);
+        order.add(Ui.row(FlowLayout.TRAILING, save, quantityLabel, quantity, addToCart), BorderLayout.LINE_END);
         JPanel selling = new JPanel(new BorderLayout(0, Ui.GAP));
         selling.add(new JScrollPane(offers), BorderLayout.CENTER);
         selling.add(order, BorderLayout.SOUTH);
 
         JPanel halves = new JPanel(new GridLayout(2, 1, 0, Ui.GAP));
         halves.add(selling);
-        halves.add(tabs);
+        JPanel opinions = new JPanel(new BorderLayout(0, Ui.GAP));
+        opinions.add(tabs, BorderLayout.CENTER);
+        opinions.add(Ui.buttons(ask, write), BorderLayout.SOUTH);
+        halves.add(opinions);
         add(top, BorderLayout.NORTH);
         add(halves, BorderLayout.CENTER);
+    }
+
+    void onBack(Runnable action) {
+        backButton.addActionListener(e -> action.run());
     }
 
     /** Loads the product first, so that an error leaves the list on the screen. */
@@ -92,6 +126,25 @@ final class ProductPanel extends JPanel {
                 show(product);
             }
         });
+    }
+
+    private void ask(QuestionService questions, Account account) {
+        int id = productId;
+        JTextArea question = Ui.typing(6);
+        Ui.Form form = new Ui.Form().add("Product", Ui.plain(productName)).addArea("Question", question);
+        ActionDialog.open(this, "Ask a question", form, "Send question", () -> {
+            String body = question.getText();
+            return () -> {
+                questions.ask(account.id(), id, body);
+                return null;
+            };
+        }, nothing -> showTab(QUESTIONS));
+    }
+
+    /** Shows what the customer just wrote. */
+    private void showTab(int tab) {
+        tabs.setSelectedIndex(tab);
+        refresh();
     }
 
     private void add(CartService cart, Account account) {
@@ -117,6 +170,7 @@ final class ProductPanel extends JPanel {
     }
 
     private void show(Product product) {
+        productName = product.name();
         JPanel pictures = new JPanel(new FlowLayout(FlowLayout.LEADING, Ui.GAP, 0));
         for (Product.Image image : product.images()) {
             pictures.add(PicturePlaceholder.of(image.altText()));
@@ -145,6 +199,7 @@ final class ProductPanel extends JPanel {
         int tab = Math.max(0, tabs.getSelectedIndex());
         tabs.removeAll();
         tab("Reviews", product.reviews(), "No reviews yet.", ProductPanel::review);
+        tab("Seller reviews", product.sellerReviews(), "No reviews of these sellers yet.", ProductPanel::review);
         tab("Questions", product.questions(), "No questions yet.", ProductPanel::question);
         tab("Documents", product.documents(), "No documents.", d -> d.type() + "\n" + d.url());
         tabs.setSelectedIndex(tab);
@@ -161,8 +216,7 @@ final class ProductPanel extends JPanel {
     }
 
     private static String review(Product.Review r) {
-        String pictures = r.pictures() == 0 ? "" : " · " + r.pictures() + (r.pictures() == 1 ? " picture" : " pictures");
-        return r.stars() + " out of 5 · " + r.author() + " · " + Ui.date(r.at()) + pictures + "\n" + r.body();
+        return r.stars() + " out of 5 · " + r.author() + " · " + Ui.date(r.at()) + "\n" + r.body() + Ui.pictureLinks(r.pictures());
     }
 
     private static String question(Product.Question q) {

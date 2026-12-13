@@ -63,8 +63,8 @@ public final class CatalogService {
     public Product product(int id) throws SQLException {
         return db.read(c -> {
             Product product = Rows.first(c, r -> new Product(id, r.getString(1), r.getString(2), r.getString(3),
-                    r.getString(4), r.getBigDecimal(5), images(c, id), offers(c, id), reviews(c, id), questions(c, id),
-                    documents(c, id)), """
+                    r.getString(4), r.getBigDecimal(5), images(c, id), offers(c, id), reviews(c, id), sellerReviews(c, id),
+                    questions(c, id), documents(c, id)), """
                     SELECT p.name, b.name, g.name, p.description,
                            (SELECT ROUND(AVG(stars), 1) FROM reviews WHERE product_id = p.product_id)
                     FROM products p JOIN brands b USING (brand_id) JOIN categories g USING (category_id)
@@ -83,32 +83,41 @@ public final class CatalogService {
 
     private static List<Product.Offer> offers(Connection c, int id) throws SQLException {
         return Rows.list(c, r -> new Product.Offer(r.getInt(1), r.getString(2), r.getString(3), r.getString(4),
-                r.getInt(5), r.getInt(6)), """
+                r.getBigDecimal(7), r.getInt(5), r.getInt(6)), """
                 SELECT l.listing_id, v.variant_name,
                        COALESCE((SELECT string_agg(a.name || ': ' || vv.value, ', ' ORDER BY a.name)
                                  FROM variant_values vv JOIN attributes a USING (attribute_id)
                                  WHERE vv.variant_id = v.variant_id), ''),
                        s.name, l.price_cents,
                        (SELECT COALESCE(SUM(sp.available_qty), 0) FROM stock_positions sp
-                        WHERE sp.seller_id = l.seller_id AND sp.variant_id = l.variant_id)
+                        WHERE sp.seller_id = l.seller_id AND sp.variant_id = l.variant_id),
+                       (SELECT ROUND(AVG(stars), 1) FROM seller_reviews WHERE seller_id = l.seller_id)
                 FROM listings l JOIN variants v USING (variant_id) JOIN seller_organizations s USING (seller_id)
                 WHERE v.product_id = ? AND l.active ORDER BY v.variant_name, l.price_cents, l.listing_id""", id);
     }
 
     private static List<Product.Review> reviews(Connection c, int id) throws SQLException {
         return Rows.list(c, r -> new Product.Review(r.getInt(1), r.getString(2), r.getObject(3, LocalDateTime.class),
-                r.getString(4), r.getInt(5)), """
-                SELECT r.stars, a.full_name, r.created_at, r.body,
-                       (SELECT COUNT(*) FROM review_images i WHERE i.review_id = r.review_id)
+                r.getString(4), ReviewService.pictures(c, r.getInt(5))), """
+                SELECT r.stars, a.full_name, r.created_at, r.body, r.review_id
                 FROM reviews r JOIN accounts a ON a.account_id = r.customer_id
                 WHERE r.product_id = ? ORDER BY r.created_at DESC, r.review_id DESC""", id);
     }
 
+    /** What customers say about the sellers who offer this product. */
+    private static List<Product.Review> sellerReviews(Connection c, int id) throws SQLException {
+        return Rows.list(c, r -> new Product.Review(r.getInt(1), r.getString(2), r.getObject(3, LocalDateTime.class),
+                r.getString(4), List.of()), """
+                SELECT r.stars, a.full_name || ' about ' || s.name, r.created_at, r.body
+                FROM seller_reviews r JOIN accounts a ON a.account_id = r.customer_id JOIN seller_organizations s USING (seller_id)
+                WHERE EXISTS (SELECT 1 FROM listings l JOIN variants v USING (variant_id)
+                              WHERE l.seller_id = r.seller_id AND v.product_id = ? AND l.active)
+                ORDER BY r.created_at DESC, r.seller_review_id DESC""", id);
+    }
+
     private static List<Product.Question> questions(Connection c, int id) throws SQLException {
         return Rows.list(c, r -> new Product.Question(r.getString(2), r.getObject(3, LocalDateTime.class), r.getString(4),
-                Rows.list(c, a -> a.getString(1) + ": " + a.getString(2), """
-                        SELECT s.full_name, n.body FROM product_answers n JOIN accounts s ON s.account_id = n.staff_id
-                        WHERE n.question_id = ? ORDER BY n.answered_at, n.answer_id""", r.getInt(1))), """
+                QuestionService.answers(c, r.getInt(1))), """
                 SELECT q.question_id, a.full_name, q.asked_at, q.body
                 FROM product_questions q JOIN accounts a ON a.account_id = q.customer_id
                 WHERE q.product_id = ? ORDER BY q.asked_at DESC, q.question_id DESC""", id);

@@ -6,6 +6,8 @@ import marketlab.db.UserException;
 final class Input {
 
     static final int MAX_TEXT = 200;
+    /** For messages, reviews and questions. */
+    static final int MAX_LONG_TEXT = 2000;
 
     private Input() {
     }

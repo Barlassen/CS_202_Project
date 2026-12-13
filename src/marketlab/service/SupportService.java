@@ -11,8 +11,6 @@ import marketlab.db.UserException;
 /** Customers open tickets and write messages; every staff member can answer. Customers see only their own tickets. */
 public final class SupportService {
 
-    public static final int MAX_MESSAGE = 2000;
-
     /** The tickets t an account may see. Its values are the role and the id of the account. */
     private static final String VISIBLE = "(?::text = 'staff' OR t.customer_id = ?)";
 
@@ -64,7 +62,7 @@ public final class SupportService {
     /** Opens a ticket with its first message and returns its number. orderId may be null. */
     public int open(int customerId, Integer orderId, String subject, String message) throws SQLException {
         String title = Input.text(subject, "Enter a subject.");
-        String body = Input.text(message, "Enter a message.", MAX_MESSAGE);
+        String body = Input.text(message, "Enter a message.", Input.MAX_LONG_TEXT);
         return db.transaction(c -> {
             // The database also rejects another customer's order; here the customer gets a clear message.
             if (orderId != null && Rows.first(c, r -> r.getInt(1),
@@ -80,7 +78,7 @@ public final class SupportService {
     }
 
     public void reply(Account account, int ticketId, String message) throws SQLException {
-        String body = Input.text(message, "Enter a message.", MAX_MESSAGE);
+        String body = Input.text(message, "Enter a message.", Input.MAX_LONG_TEXT);
         db.transaction(c -> {
             Locked ticket = lock(c, account, ticketId);
             if (!ticket.open()) {
@@ -88,7 +86,7 @@ public final class SupportService {
             }
             write(c, ticketId, account.id(), body);
             if (account.role() == Role.STAFF) {
-                notify(c, ticket.customerId(), "Support answered your ticket " + ticketId + ".");
+                NotificationService.send(c, ticket.customerId(), "Support answered your ticket " + ticketId + ".");
             }
             return null;
         });
@@ -103,7 +101,7 @@ public final class SupportService {
             }
             Rows.update(c, "UPDATE support_tickets SET status = ? WHERE ticket_id = ?", open ? "open" : "closed", ticketId);
             if (account.role() == Role.STAFF) {
-                notify(c, ticket.customerId(), "Support " + (open ? "reopened" : "closed") + " your ticket " + ticketId + ".");
+                NotificationService.send(c, ticket.customerId(), "Support " + (open ? "reopened" : "closed") + " your ticket " + ticketId + ".");
             }
             return null;
         });
@@ -122,9 +120,5 @@ public final class SupportService {
 
     private static void write(Connection c, int ticketId, int authorId, String body) throws SQLException {
         Rows.update(c, "INSERT INTO ticket_messages(ticket_id, author_account_id, body) VALUES (?, ?, ?)", ticketId, authorId, body);
-    }
-
-    private static void notify(Connection c, int customerId, String message) throws SQLException {
-        Rows.update(c, "INSERT INTO customer_notifications(customer_id, message) VALUES (?, ?)", customerId, message);
     }
 }

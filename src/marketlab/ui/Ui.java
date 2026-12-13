@@ -7,6 +7,7 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.text.ParseException;
 import java.time.LocalDateTime;
@@ -16,6 +17,7 @@ import java.util.Vector;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -23,6 +25,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
@@ -142,6 +145,23 @@ final class Ui {
         return area;
     }
 
+    /** A field for several lines, in which Tab moves to the next field like in the other fields. */
+    static JTextArea typing(int rows) {
+        JTextArea area = new JTextArea(rows, 36);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setFont(UIManager.getFont("TextField.font"));
+        area.setMargin(UIManager.getInsets("TextField.margin"));
+        area.setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null);
+        area.setFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
+        return area;
+    }
+
+    /** The links of a review's pictures, each in its own line after the text. */
+    static String pictureLinks(List<String> links) {
+        return links.stream().map(link -> "\nPicture: " + link).collect(Collectors.joining());
+    }
+
     static <K> JComboBox<Option<K>> combo(List<Option<K>> options) {
         JComboBox<Option<K>> combo = new JComboBox<>(new Vector<>(options));
         noHtml(combo.getRenderer());
@@ -221,6 +241,13 @@ final class Ui {
             add(field, at(1, 1, 1));
             row++;
             return this;
+        }
+
+        /** A field for several lines. The label belongs to the field, not to the scroll pane around it. */
+        Form addArea(String label, JTextArea area) {
+            JLabel text = new JLabel(label);
+            text.setLabelFor(area);
+            return add(text, new JScrollPane(area));
         }
 
         Form addWide(JComponent component) {

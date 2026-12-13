@@ -17,6 +17,8 @@ public final class TableDef {
     private String orderBy;
     private String ownerColumn;
     private Object ownerId;
+    private String fixedWhen;
+    private String fixedMessage;
     private String duplicateMessage = "A record with the same value already exists.";
 
     private TableDef(String table, String title, String recordName, List<String> key, List<FieldDef> fields) {
@@ -48,6 +50,21 @@ public final class TableDef {
         ownerColumn = column;
         ownerId = id;
         return this;
+    }
+
+    /** Refuses to change a record while the condition is true. In the condition, t is the table of the form. */
+    TableDef fixedWhen(String condition, String message) {
+        fixedWhen = condition;
+        fixedMessage = message;
+        return this;
+    }
+
+    String fixedWhen() {
+        return fixedWhen;
+    }
+
+    String fixedMessage() {
+        return fixedMessage;
     }
 
     String ownerColumn() {

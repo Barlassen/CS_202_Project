@@ -36,7 +36,9 @@ public final class Definitions {
     public static TableDef addresses(int accountId) {
         return TableDef.of("addresses", "Addresses", "address", List.of("address_id"),
                         text("label", "Label"), text("street", "Street and number"), text("postal_code", "Postal code"), city())
-                .orderBy("label").ownedBy("account_id", accountId);
+                .orderBy("label").ownedBy("account_id", accountId)
+                .fixedWhen("EXISTS (SELECT 1 FROM orders o WHERE t.address_id IN (o.address_id, o.shipping_address_id))",
+                        "This address belongs to an order, so it can't be changed. Add a new address instead.");
     }
 
     public static TableDef paymentMethods(int customerId) {
@@ -44,7 +46,9 @@ public final class Definitions {
                         FieldDef.choice("method_type", "Type", "card", "wallet", "bank_transfer"),
                         text("masked_number", "Number (only the last 4 digits are saved)").masked(),
                         of(FieldType.DATE, "expires_on", "Expiry date").optional())
-                .orderBy("method_type, masked_number").ownedBy("customer_id", customerId);
+                .orderBy("method_type, masked_number").ownedBy("customer_id", customerId)
+                .fixedWhen("EXISTS (SELECT 1 FROM payments p WHERE p.payment_method_id = t.payment_method_id)",
+                        "An order was paid with this payment method, so it can't be changed. Add a new one instead.");
     }
 
     public static TableDef promotions(int sellerId) {

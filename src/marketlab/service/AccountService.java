@@ -155,7 +155,11 @@ public final class AccountService {
                              JOIN seller_staff ss USING (seller_id)
                              WHERE r.status = 'requested' AND ss.staff_account_id = s.account_id) AS "Returns to decide",
                            (SELECT COUNT(*) FROM support_tickets t WHERE t.status = 'open' AND\s""" + SupportService.WAITS_FOR_STAFF + """
-                            ) AS "Tickets to answer"
+                            ) AS "Tickets to answer",
+                           (SELECT COUNT(*) FROM product_questions q
+                             WHERE NOT EXISTS (SELECT 1 FROM product_answers n WHERE n.question_id = q.question_id)
+                               AND EXISTS (SELECT 1 FROM listings l JOIN variants v USING (variant_id) JOIN seller_staff ss USING (seller_id)
+                                           WHERE v.product_id = q.product_id AND ss.staff_account_id = s.account_id)) AS "Questions to answer"
                     FROM staff s JOIN departments d USING (department_id) WHERE s.account_id = ?""");
             case COURIER -> row(account.id(), """
                     SELECT c.license_no AS "Licence number",

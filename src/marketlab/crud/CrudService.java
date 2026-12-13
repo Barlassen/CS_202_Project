@@ -127,14 +127,14 @@ public final class CrudService {
         }
         String set = changed.keySet().stream().map(column -> column + " = ?").collect(Collectors.joining(", "));
         write(def, () -> {
-            change(def, "UPDATE " + def.table + " SET " + set, changed.values(), original);
+            change(def, "UPDATE " + def.table + " SET " + set, changed.values(), original, def.fixedWhen());
             return null;
         });
     }
 
     public void delete(TableDef def, Row row) throws SQLException {
         try {
-            change(def, "DELETE FROM " + def.table, List.of(), row);
+            change(def, "DELETE FROM " + def.table, List.of(), row, null);
         } catch (SQLException e) {
             if (DbErrors.isForeignKeyViolation(e)) {
                 throw new UserException("This " + def.recordName + " can't be deleted because it's used in \""
@@ -144,10 +144,13 @@ public final class CrudService {
         }
     }
 
-    private void change(TableDef def, String sql, Collection<Object> values, Row row) throws SQLException {
+    private void change(TableDef def, String sql, Collection<Object> values, Row row, String fixedWhen) throws SQLException {
         List<Object> where = new ArrayList<>(row.key().values());
         where.addAll(owner(def));
         db.transaction(c -> {
+            if (fixedWhen != null && isFixed(c, def, fixedWhen, where)) {
+                throw new UserException(def.fixedMessage());
+            }
             try (PreparedStatement s = c.prepareStatement(sql + whereKey(def))) {
                 bind(s, values, where);
                 if (s.executeUpdate() == 0) {
@@ -156,6 +159,22 @@ public final class CrudService {
                 return null;
             }
         });
+    }
+
+    /** The lock comes first: it waits for records that start to use this one, so that the condition sees them. */
+    private static boolean isFixed(Connection c, TableDef def, String condition, List<Object> key) throws SQLException {
+        for (String sql : List.of("SELECT FALSE FROM " + def.table + whereKey(def) + " FOR UPDATE",
+                "SELECT " + condition + " FROM " + def.table + " t" + whereKey(def))) {
+            try (PreparedStatement s = c.prepareStatement(sql)) {
+                bind(s, List.of(), key);
+                try (ResultSet r = s.executeQuery()) {
+                    if (r.next() && r.getBoolean(1)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private static String whereKey(TableDef def) {

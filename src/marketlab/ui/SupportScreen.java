@@ -1,7 +1,6 @@
 package marketlab.ui;
 
 import java.awt.BorderLayout;
-import java.awt.KeyboardFocusManager;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +15,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
-import javax.swing.UIManager;
 import marketlab.service.Account;
 import marketlab.service.Option;
 import marketlab.service.Role;
@@ -31,7 +29,7 @@ final class SupportScreen extends Screen {
     private final transient Account account;
     private final Grid<Ticket> tickets = new Grid<>(Ticket::id);
     private final JTextArea conversation = Ui.text("");
-    private final JTextArea reply = typing(3);
+    private final JTextArea reply = Ui.typing(3);
     private final JLabel replyLabel = new JLabel("Your message");
     private final JButton openOrClose = new JButton("Close ticket");
     private final JButton send = new JButton("Send message");
@@ -80,18 +78,6 @@ final class SupportScreen extends Screen {
             add(Ui.buttons(newTicket, openOrClose, send), BorderLayout.SOUTH);
         }
         showTicket(null);
-    }
-
-    /** A field for several lines, in which Tab moves to the next field like in the other fields. */
-    private static JTextArea typing(int rows) {
-        JTextArea area = new JTextArea(rows, 36);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(true);
-        area.setFont(UIManager.getFont("TextField.font"));
-        area.setMargin(UIManager.getInsets("TextField.margin"));
-        area.setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null);
-        area.setFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
-        return area;
     }
 
     @Override
@@ -160,12 +146,10 @@ final class SupportScreen extends Screen {
         Ui.run(this, button, () -> service.orders(account.id()), orders -> {
             JTextField subject = new JTextField(36);
             JComboBox<Option<Integer>> order = Ui.combo(orders);
-            JTextArea message = typing(6);
+            JTextArea message = Ui.typing(6);
             Ui.Form form = new Ui.Form();
             form.add("Subject", subject).add("Order", order);
-            JLabel label = new JLabel("Message");
-            label.setLabelFor(message);
-            form.add(label, new JScrollPane(message));
+            form.addArea("Message", message);
             ActionDialog.open(this, "New ticket", form, "Open ticket", () -> {
                 String title = subject.getText();
                 Integer orderId = Ui.chosen(order);
