@@ -30,7 +30,7 @@ public final class ReturnService {
              WHERE rl.order_id = ol.order_id AND rl.line_no = ol.line_no AND rr.status <> 'rejected'), 0))""";
 
     /** The code of a gift card that was given for return r starts with this. */
-    private static final String CODE_PREFIX = "'RETURN' || r.return_id || '-'";
+    static final String CODE_PREFIX = "'RETURN' || r.return_id || '-'";
 
     private static final String OF_SELLER = """
             EXISTS (SELECT 1 FROM return_lines rl JOIN order_lines ol USING (order_id, line_no) JOIN listings l USING (listing_id)

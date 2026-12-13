@@ -32,6 +32,7 @@ import marketlab.service.NotificationService;
 import marketlab.service.OrderService;
 import marketlab.service.ProcurementService;
 import marketlab.service.QuestionService;
+import marketlab.service.ReportService;
 import marketlab.service.ReturnService;
 import marketlab.service.ReviewService;
 import marketlab.service.SellerService;
@@ -116,7 +117,7 @@ final class MainFrame extends JFrame {
                 menu.put("Returns", () -> new ReturnsScreen(new ReturnService(db), new SellerService(db), account));
                 menu.put("Questions", () -> new QuestionsScreen(new QuestionService(db), new SellerService(db), account));
                 menu.put("Support", () -> new SupportScreen(new SupportService(db), account));
-                pending("Reports", "D1");
+                menu.put("Reports", () -> new ReportsScreen(new ReportService(db)));
                 form("Products", db, Definitions.products());
                 form("Warehouses", db, Definitions.warehouses());
                 form("Sellers", db, Definitions.sellers());
@@ -129,10 +130,6 @@ final class MainFrame extends JFrame {
 
     private void form(String title, Db db, List<Section> sections) {
         menu.put(title, () -> new CrudScreen(title, new CrudService(db), sections));
-    }
-
-    private void pending(String title, String step) {
-        menu.put(title, () -> new PendingScreen(title, step));
     }
 
     /** Opens another screen from a button inside a screen. */

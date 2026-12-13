@@ -42,6 +42,7 @@ public final class Checks {
             ReviewChecks.run(db);
             AccountPageChecks.run(db);
             marketlab.crud.FormChecks.run(db);
+            ReportChecks.run(db);
             System.out.println("All checks passed.");
         } finally {
             dropDatabase(settings);
