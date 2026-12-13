@@ -27,6 +27,7 @@ import marketlab.service.DeliveryService;
 import marketlab.service.GiftCardService;
 import marketlab.service.ListingService;
 import marketlab.service.OrderService;
+import marketlab.service.ProcurementService;
 import marketlab.service.ReturnService;
 import marketlab.service.SellerService;
 import marketlab.service.ShippingService;
@@ -100,7 +101,8 @@ final class MainFrame extends JFrame {
                 menu.put("Listings", () -> new ListingsScreen(new ListingService(db), new SellerService(db), account));
                 menu.put("Promotions", () -> new PromotionsScreen(new SellerService(db), new CrudService(db), account));
                 menu.put("Stock", () -> new StockScreen(new StockService(db), new SellerService(db), account));
-                pending("Procurement", "C4");
+                menu.put("Procurement", () -> new ProcurementScreen(new ProcurementService(db), new StockService(db),
+                        new SellerService(db), new CrudService(db), account));
                 menu.put("Shipping", () -> new ShippingScreen(new ShippingService(db), new SellerService(db), account));
                 menu.put("Returns", () -> new ReturnsScreen(new ReturnService(db), new SellerService(db), account));
                 pending("Questions", "C6");

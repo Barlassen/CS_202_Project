@@ -56,6 +56,7 @@ public final class CrudChecks {
         all.add(Definitions.paymentMethods(1));
         all.add(Definitions.promotions(1));
         all.add(Definitions.coupons(1));
+        all.add(Definitions.suppliers(1));
         for (TableDef def : all) {
             int rows = service.list(def).size();
             String owner = def.ownerColumn() == null ? "" : " WHERE " + def.ownerColumn() + " = " + def.ownerId();

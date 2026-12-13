@@ -37,6 +37,7 @@ public final class Checks {
             ShippingChecks.run(db);
             ReturnChecks.run(db);
             StockChecks.run(db);
+            ProcurementChecks.run(db);
             System.out.println("All checks passed.");
         } finally {
             dropDatabase(settings);

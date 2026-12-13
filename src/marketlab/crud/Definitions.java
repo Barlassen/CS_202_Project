@@ -68,6 +68,13 @@ public final class Definitions {
                 .ownedBy("promotion_id", promotionId);
     }
 
+    public static TableDef suppliers(int sellerId) {
+        return TableDef.of("suppliers", "Suppliers", "supplier", List.of("supplier_id"),
+                        text("name", "Name"),
+                        text("contact_email", "Contact email").matching("[^@\\s]+@[^@\\s]+\\.[^@\\s]+", "Enter an email address like name@example.com."))
+                .orderBy("name, supplier_id").ownedBy("seller_id", sellerId);
+    }
+
     private static FieldDef country() {
         return reference("country_code", "Country", "countries", "country_code", "r.name");
     }
