@@ -18,7 +18,8 @@ public final class DbErrors {
             "couriers_vehicle_id_key", "Another courier already uses that vehicle.",
             "stock_positions_available_qty_check", "There isn't enough stock.",
             "gift_cards_balance_cents_check", "The balance of this gift card is too low.",
-            "promotions_check", "The end has to be after the start.");
+            "promotions_check", "The end has to be after the start.",
+            "seller_payouts_check", "The period can't end before it starts.");
 
     private DbErrors() {
     }

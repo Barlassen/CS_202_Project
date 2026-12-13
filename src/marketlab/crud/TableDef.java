@@ -17,6 +17,9 @@ public final class TableDef {
     private String orderBy;
     private String ownerColumn;
     private Object ownerId;
+    private String refusedWhen;
+    private String refusedMessage;
+    private boolean editOnly;
     private String fixedWhen;
     private String fixedMessage;
     private String duplicateMessage = "A record with the same value already exists.";
@@ -52,6 +55,41 @@ public final class TableDef {
         return this;
     }
 
+    /** Refuses to save a record for which the condition is true. In the condition, t is the table of the form. */
+    TableDef refusedWhen(String condition, String message) {
+        refusedWhen = condition;
+        refusedMessage = message;
+        return this;
+    }
+
+    String refusedWhen() {
+        return refusedWhen;
+    }
+
+    String refusedMessage() {
+        return refusedMessage;
+    }
+
+    /** For records that are made elsewhere in the application. */
+    TableDef editOnly() {
+        editOnly = true;
+        return this;
+    }
+
+    public boolean isEditOnly() {
+        return editOnly;
+    }
+
+    /** Whether a saved record has anything that can be changed. */
+    public boolean canEdit() {
+        return fields.stream().anyMatch(f -> !f.isReadOnly() && !isFixed(f));
+    }
+
+    /** A key or a fixed field can be chosen for a new record but not changed later. */
+    public boolean isFixed(FieldDef field) {
+        return key.contains(field.column) || field.isFixed();
+    }
+
     /** Refuses to change a record while the condition is true. In the condition, t is the table of the form. */
     TableDef fixedWhen(String condition, String message) {
         fixedWhen = condition;
@@ -81,10 +119,5 @@ public final class TableDef {
 
     String duplicateMessage() {
         return duplicateMessage;
-    }
-
-    /** A key can be chosen for a new record but not changed later, because other records refer to it. */
-    public boolean isKey(FieldDef field) {
-        return key.contains(field.column);
     }
 }

@@ -48,6 +48,7 @@ final class CrudPanel extends JPanel {
     private final JButton delete = new JButton("Delete");
     private int requests;
     private transient Consumer<Row> selectionAction = row -> { };
+    private transient Runnable changeAction = () -> { };
     private boolean loading;
 
     CrudPanel(CrudService service, TableDef def) {
@@ -116,9 +117,15 @@ final class CrudPanel extends JPanel {
         left.add(search);
         left.add(count);
         JPanel right = new JPanel(new FlowLayout(FlowLayout.TRAILING, Ui.GAP, 0));
-        right.add(delete);
-        right.add(edit);
-        right.add(add);
+        if (!def.isEditOnly()) {
+            right.add(delete);
+        }
+        if (def.canEdit()) {
+            right.add(edit);
+        }
+        if (!def.isEditOnly()) {
+            right.add(add);
+        }
         JPanel bar = new JPanel(new BorderLayout());
         bar.add(left, BorderLayout.LINE_START);
         bar.add(right, BorderLayout.LINE_END);
@@ -130,6 +137,11 @@ final class CrudPanel extends JPanel {
     /** Called with the selected record, or with null when nothing is selected. Also after the list was loaded. */
     void onSelect(Consumer<Row> action) {
         selectionAction = action;
+    }
+
+    /** Called after a record was added, changed or deleted here. */
+    void onChange(Runnable action) {
+        changeAction = action;
     }
 
     private void selectionChanged() {
@@ -176,7 +188,7 @@ final class CrudPanel extends JPanel {
 
     private void updateButtons() {
         boolean chosen = table.getSelectedRow() >= 0;
-        edit.setEnabled(chosen);
+        edit.setEnabled(chosen && def.canEdit());
         delete.setEnabled(chosen);
     }
 
@@ -212,6 +224,7 @@ final class CrudPanel extends JPanel {
                 search.setText("");
             }
             refresh(key);
+            changeAction.run();
         });
     }
 
@@ -224,7 +237,10 @@ final class CrudPanel extends JPanel {
             Ui.run(this, delete, () -> {
                 service.delete(def, row);
                 return null;
-            }, nothing -> refresh(null), e -> {
+            }, nothing -> {
+                refresh(null);
+                changeAction.run();
+            }, e -> {
                 Ui.showError(this, e);
                 refresh();
             });

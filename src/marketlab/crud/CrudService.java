@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -104,17 +105,19 @@ public final class CrudService {
         String sql = "INSERT INTO " + def.table + "(" + String.join(", ", filled.keySet()) + ") VALUES ("
                 + String.join(", ", Collections.nCopies(filled.size(), "?")) + ") RETURNING " + String.join(", ", def.key);
         return write(def, () -> db.transaction(c -> {
+            lockForRule(c, def);
+            Map<String, Object> key = new LinkedHashMap<>();
             try (PreparedStatement s = c.prepareStatement(sql)) {
                 bind(s, filled.values(), List.of());
                 try (ResultSet r = s.executeQuery()) {
                     r.next();
-                    Map<String, Object> key = new LinkedHashMap<>();
                     for (String column : def.key) {
                         key.put(column, r.getObject(column));
                     }
-                    return key;
                 }
             }
+            checkRule(c, def, key.values());
+            return key;
         }));
     }
 
@@ -145,9 +148,9 @@ public final class CrudService {
     }
 
     private void change(TableDef def, String sql, Collection<Object> values, Row row, String fixedWhen) throws SQLException {
-        List<Object> where = new ArrayList<>(row.key().values());
-        where.addAll(owner(def));
+        List<Object> where = where(def, row.key().values());
         db.transaction(c -> {
+            lockForRule(c, def);
             if (fixedWhen != null && isFixed(c, def, fixedWhen, where)) {
                 throw new UserException(def.fixedMessage());
             }
@@ -156,30 +159,53 @@ public final class CrudService {
                 if (s.executeUpdate() == 0) {
                     throw new UserException("This record no longer exists. Someone else may have deleted it.");
                 }
-                return null;
             }
+            checkRule(c, def, row.key().values());
+            return null;
         });
+    }
+
+    /** A rule can depend on other records of the table, so two changes at the same moment have to wait for each other. */
+    private static void lockForRule(Connection c, TableDef def) throws SQLException {
+        if (def.refusedWhen() != null) {
+            try (Statement s = c.createStatement()) {
+                s.execute("LOCK TABLE " + def.table + " IN SHARE ROW EXCLUSIVE MODE");
+            }
+        }
+    }
+
+    /** Looks at the record after it was written. The exception undoes the change. */
+    private static void checkRule(Connection c, TableDef def, Collection<Object> key) throws SQLException {
+        if (def.refusedWhen() != null && isTrue(c, "SELECT " + def.refusedWhen() + " FROM " + def.table + " t" + whereKey(def), where(def, key))) {
+            throw new UserException(def.refusedMessage());
+        }
     }
 
     /** The lock comes first: it waits for records that start to use this one, so that the condition sees them. */
     private static boolean isFixed(Connection c, TableDef def, String condition, List<Object> key) throws SQLException {
-        for (String sql : List.of("SELECT FALSE FROM " + def.table + whereKey(def) + " FOR UPDATE",
-                "SELECT " + condition + " FROM " + def.table + " t" + whereKey(def))) {
-            try (PreparedStatement s = c.prepareStatement(sql)) {
-                bind(s, List.of(), key);
-                try (ResultSet r = s.executeQuery()) {
-                    if (r.next() && r.getBoolean(1)) {
-                        return true;
-                    }
-                }
+        isTrue(c, "SELECT TRUE FROM " + def.table + whereKey(def) + " FOR UPDATE", key);
+        return isTrue(c, "SELECT " + condition + " FROM " + def.table + " t" + whereKey(def), key);
+    }
+
+    private static boolean isTrue(Connection c, String sql, List<Object> key) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement(sql)) {
+            bind(s, List.of(), key);
+            try (ResultSet r = s.executeQuery()) {
+                return r.next() && r.getBoolean(1);
             }
         }
-        return false;
     }
 
     private static String whereKey(TableDef def) {
         return def.key.stream().map(column -> column + " = ?").collect(Collectors.joining(" AND ", " WHERE ", ""))
                 + (def.ownerColumn() == null ? "" : " AND " + def.ownerColumn() + " = ?");
+    }
+
+    /** The values for whereKey. */
+    private static List<Object> where(TableDef def, Collection<Object> key) {
+        List<Object> values = new ArrayList<>(key);
+        values.addAll(owner(def));
+        return values;
     }
 
     private static List<Object> owner(TableDef def) {

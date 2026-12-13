@@ -5,6 +5,7 @@ import java.awt.CardLayout;
 import java.awt.Dimension;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
@@ -17,6 +18,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.UIManager;
 import marketlab.crud.CrudService;
 import marketlab.crud.Definitions;
+import marketlab.crud.Section;
 import marketlab.db.Db;
 import marketlab.service.Account;
 import marketlab.service.AccountService;
@@ -115,15 +117,18 @@ final class MainFrame extends JFrame {
                 menu.put("Questions", () -> new QuestionsScreen(new QuestionService(db), new SellerService(db), account));
                 menu.put("Support", () -> new SupportScreen(new SupportService(db), account));
                 pending("Reports", "D1");
-                pending("Products", "C7");
-                pending("Warehouses", "C7");
-                pending("Sellers", "C7");
-                menu.put("Locations and tax",
-                        () -> new CrudScreen("Locations and tax", new CrudService(db), Definitions.locationsAndTax()));
-                pending("Organization", "C7");
+                form("Products", db, Definitions.products());
+                form("Warehouses", db, Definitions.warehouses());
+                form("Sellers", db, Definitions.sellers());
+                form("Locations and tax", db, Definitions.locationsAndTax());
+                form("Organization", db, Definitions.organization());
             }
             case COURIER -> menu.put("My deliveries", () -> new DeliveriesScreen(new DeliveryService(db), account));
         }
+    }
+
+    private void form(String title, Db db, List<Section> sections) {
+        menu.put(title, () -> new CrudScreen(title, new CrudService(db), sections));
     }
 
     private void pending(String title, String step) {

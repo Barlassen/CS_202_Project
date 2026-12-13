@@ -51,7 +51,16 @@ public final class CrudChecks {
     /** Every definition must match the database: names, required fields and references. */
     private static void definitions(Db db) throws Exception {
         CrudService service = new CrudService(db);
-        List<TableDef> all = new ArrayList<>(Definitions.locationsAndTax());
+        List<TableDef> all = new ArrayList<>();
+        for (List<Section> screen : List.of(Definitions.locationsAndTax(), Definitions.products(), Definitions.warehouses(),
+                Definitions.sellers(), Definitions.organization())) {
+            for (Section section : screen) {
+                all.add(section.table());
+                if (section.details() != null) {
+                    all.addAll(section.details().apply(1));
+                }
+            }
+        }
         all.add(Definitions.addresses(1));
         all.add(Definitions.paymentMethods(1));
         all.add(Definitions.promotions(1));
@@ -80,17 +89,17 @@ public final class CrudChecks {
             mustFill.remove(def.ownerColumn());
             for (FieldDef f : def.fields) {
                 if (!f.isReadOnly()) {
-                    check(f.isRequired() == mustFill.get(f.column), def.title + ": " + f.label + " required = " + f.isRequired());
+                    check(f.isRequired() == mustFill.get(f.column) || f.initialValue() != null, def.title + ": " + f.label + " required = " + f.isRequired());
                 }
                 mustFill.remove(f.column);
             }
-            check(!mustFill.containsValue(true), def.title + ": no required column is missing from the form");
+            check(def.isEditOnly() || !mustFill.containsValue(true), def.title + ": no required column is missing from the form");
         }
     }
 
     private static void records(Db db) throws Exception {
         CrudService service = new CrudService(db);
-        List<TableDef> defs = Definitions.locationsAndTax();
+        List<TableDef> defs = Definitions.locationsAndTax().stream().map(Section::table).toList();
         TableDef countries = defs.get(0);
         TableDef cities = defs.get(1);
         TableDef rates = defs.get(4);

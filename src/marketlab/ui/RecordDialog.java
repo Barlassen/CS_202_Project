@@ -52,7 +52,7 @@ final class RecordDialog extends JDialog {
         for (FieldDef field : def.fields) {
             if (!field.isReadOnly()) {
                 JComponent input = input(field, row);
-                boolean fixed = row != null && def.isKey(field);
+                boolean fixed = row != null && def.isFixed(field);
                 if (fixed) {
                     input.setEnabled(false);
                     inputs.remove(field.column);
@@ -101,7 +101,7 @@ final class RecordDialog extends JDialog {
     }
 
     private JComponent input(FieldDef field, Row row) {
-        Object value = row == null ? null : row.value(field);
+        Object value = row == null ? field.initialValue() : row.value(field);
         switch (field.type) {
             case YES_NO -> {
                 JCheckBox box = new JCheckBox("", value == null || (Boolean) value);

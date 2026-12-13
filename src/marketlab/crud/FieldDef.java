@@ -3,6 +3,7 @@ package marketlab.crud;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import marketlab.db.UserException;
 
@@ -22,6 +23,8 @@ public final class FieldDef {
     private final List<String> choices;
     private boolean required = true;
     private boolean readOnly;
+    private boolean fixed;
+    private Supplier<Object> initial = () -> null;
     private boolean upperCase;
     private boolean masked;
     private BigDecimal min;
@@ -76,6 +79,18 @@ public final class FieldDef {
         return this;
     }
 
+    /** Chosen for a new record and not changed later, because that would move what belongs to the record. */
+    FieldDef fixed() {
+        fixed = true;
+        return this;
+    }
+
+    /** What the form of a new record starts with. */
+    FieldDef startingWith(Supplier<Object> value) {
+        initial = value;
+        return this;
+    }
+
     FieldDef upperCase() {
         upperCase = true;
         return this;
@@ -105,6 +120,15 @@ public final class FieldDef {
 
     public boolean isReadOnly() {
         return readOnly;
+    }
+
+    public boolean isFixed() {
+        return fixed;
+    }
+
+    /** The value a new record starts with, or null for an empty field. */
+    public Object initialValue() {
+        return initial.get();
     }
 
     public List<String> choices() {
